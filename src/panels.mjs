@@ -162,7 +162,7 @@ function renderOperations() {
   }
 }
 
-export function sessionAgent(log, updateState, getKey = () => '') {
+export function sessionAgent(log, updateState, getKey = () => '', onPageResult = () => {}) {
   const report = (config, result, duration, test = false) => {
     const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : config.kind === 'app_link' ? 'LINK' : config.kind === 'local_camera' ? 'CÂMERA' : config.kind === 'local_file' ? 'ARQUIVOS' : config.kind === 'device_status' ? 'APARELHO' : 'HTTPS';
     const message = messages[result.status] ?? 'Operação encerrada';
@@ -188,6 +188,7 @@ export function sessionAgent(log, updateState, getKey = () => '') {
       });
       renderConnectors(report);
     }
+    if (config.kind === 'page_reader') onPageResult(result);
     updateState();
     device?.render();
   };
@@ -195,7 +196,10 @@ export function sessionAgent(log, updateState, getKey = () => '') {
   renderConnectors(report);
   activeAgent = new Agent({
     lookup,
-    readPage: (input, signal) => readPublicPage(input, getKey(), signal),
+    readPage: (input, signal) => {
+      onPageResult({ status: 'page_fetching' });
+      return readPublicPage(input, getKey(), signal);
+    },
     inspect: () => ({ status: 'device_status_read', ...readDevice() }),
     secret: config => credentials.get(config.id),
     approve,

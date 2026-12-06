@@ -186,8 +186,8 @@ try {
     live.receive({ serverContent: { outputTranscription: { text: 'Resposta do clima' },
       modelTurn: { parts: [{ inlineData: { data: 'AAAAAA==', mimeType: 'audio/pcm;rate=24000' } }] }, turnComplete: true } });
   `);
-  await until(() => evaluate("document.querySelector('#dialog .grounding') !== null"));
-  assert.equal(await evaluate("document.querySelector('#dialog .grounding a').href"), 'https://weather.example/');
+  await until(() => evaluate("document.querySelector('#research-sources .grounding') !== null"));
+  assert.equal(await evaluate("document.querySelector('#research-sources .grounding a').href"), 'https://weather.example/');
   assert.equal(await evaluate("document.querySelector('.grounding-suggestions div').shadowRoot.querySelectorAll('a').length"), 1);
   assert.equal(await evaluate("document.querySelector('.grounding-suggestions div').shadowRoot.querySelector('a').hasAttribute('onclick')"), false);
   assert.equal(await evaluate("JSON.stringify(localStorage).includes('Resposta do clima')"), false);
@@ -274,7 +274,7 @@ try {
           retrievedUrl: JSON.parse(body.contents[0].parts[0].text).url,
           urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS'
         }] },
-        content: { parts: [{ text: 'A página informa atendimento das 9 às 18 horas.' }] }
+        content: { parts: [{ text: reads === 2 ? 'A página inicial apresenta uma caixa de pesquisa.' : 'A página informa atendimento das 9 às 18 horas.' }] }
       }] }));
     };
   `);
@@ -286,6 +286,32 @@ try {
   assert.equal(await evaluate('window.reads'), 1);
   assert.match(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.untrustedMessage"), /9 às 18 horas/);
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'page_read');
+
+  await evaluate(`
+    document.querySelector('#msg').value = 'https://www.google.com/';
+    document.querySelector('#read-link').click();
+  `);
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Ler página agora'"));
+  assert.equal(await evaluate('window.reads'), 1);
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate('window.reads === 2'));
+  await until(() => evaluate("document.querySelector('#dialog').textContent.includes('Leitura da página: A página inicial apresenta uma caixa de pesquisa.')"));
+  assert.equal(await evaluate("framesSent.some(frame => frame.realtimeInput?.text === 'https://www.google.com/')"), false);
+  assert.equal(await evaluate("document.querySelector('#research-workspace').hidden"), false);
+  assert.equal(await evaluate("document.querySelector('#research-answer').textContent"), 'A página inicial apresenta uma caixa de pesquisa.');
+  assert.equal(await evaluate("document.querySelector('#research-sources a').textContent"), 'www.google.com');
+  assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Consulta concluída');
+  await evaluate("document.querySelector('#research-close').click()");
+  assert.equal(await evaluate("document.querySelector('#research-workspace').hidden"), true);
+  await evaluate("document.querySelector('#research-reopen').click()");
+  assert.equal(await evaluate("document.querySelector('#research-workspace').hidden"), false);
+
+  await evaluate(`
+    document.querySelector('#msg').value = 'https://www.google.com/search?q=hor%C3%A1rio';
+    document.querySelector('#send').click();
+  `);
+  assert.match(await evaluate("framesSent.at(-1).realtimeInput.text"), /horário$/);
+  assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Aguardando resultado do Gemini');
 
   await call('request-1', 'webhook', { dia: 'hoje' });
   await until(() => evaluate("document.querySelector('#actions button') !== null"));
@@ -383,7 +409,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading, responsive workspace controls, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

@@ -1,3 +1,5 @@
+import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
+import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
 import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
@@ -33,6 +35,7 @@ function refreshState() {
   else if (current.processing) state('PROCESSING');
   else state('LISTENING');
   $('send').disabled = current.agent.busy;
+  $('read-link').disabled = current.agent.busy;
 }
 
 function transcript(current, who, value, grounding) {
@@ -77,6 +80,7 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false) {
   $('start').disabled = false;
   $('stop').disabled = true;
   $('send').disabled = true;
+  $('read-link').disabled = true;
   state(failed ? 'ERROR' : 'STANDBY');
   log(reason);
   refreshDevicePanel();
@@ -141,7 +145,17 @@ function handleContent(current, content) {
   }
   if (content.turnComplete) {
     transcript(current, 'Você', current.inputText);
-    transcript(current, 'Jarvis', current.outputText, current.grounding);
+    if (current.grounding?.searched || current.explicitSearch) {
+      showResearch({
+        answer: current.outputText, grounding: current.grounding,
+        status: current.grounding?.searched ? 'complete' : 'unverified'
+      });
+      document.getElementById('research-workspace').scrollIntoView({ block: 'start' });
+      transcript(current, 'Jarvis', current.outputText, { searched: true, sources: new Map() });
+      current.explicitSearch = false;
+    } else {
+      transcript(current, 'Jarvis', current.outputText);
+    }
     if (current.grounding?.searched) log('[WEB] Referências de pesquisa recebidas do Gemini');
     current.grounding = undefined;
     current.inputText = current.outputText = '';
@@ -190,7 +204,9 @@ $('start').onclick = async () => {
   }
   const { functions, revisions } = toolSnapshot({ canReadPages: mode === 'key' });
   const current = {
-    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => current.credential), inputText: '', outputText: '',
+    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => current.credential, result => {
+      if (session === current) displayPage(current, result);
+    }), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
   session = current;
@@ -247,17 +263,54 @@ $('start').onclick = async () => {
 };
 
 $('stop').onclick = () => stop();
-$('send').onclick = () => {
+function displayPage(current, result) {
+  if (result.status === 'started' || result.status === 'page_fetching') {
+    showResearch({ status: result.status === 'started' ? 'confirming' : 'reading' });
+    return;
+  }
+  const message = result.status === 'page_read' ? result.untrustedMessage : pageStatus[result.status];
+  if (!message) return;
+  showResearch({ answer: message, source: result.source, status: result.source ? 'complete' : 'failed' });
+  revealWindow('chat-window');
+  document.getElementById('research-workspace').scrollIntoView({ block: 'start' });
+  transcript(current, 'Leitura da página', message, { searched: true, sources: new Map() });
+}
+
+async function submitMessage(forceRead = false) {
   const current = session;
   const text = $('msg').value.trim();
   if (!current?.ready || current.agent.busy || !text) return;
-  send(current, { realtimeInput: { text } });
+  const page = pageFromMessage(text, { force: forceRead });
+  if (page?.error || (page?.args && !current.revisions.has(pageReaderTool.id)) || (page?.search && !current.webSearch)) {
+    const message = page.error || (page.search
+      ? 'Ative “Pesquisar na web durante a conversa” e reinicie a sessão para pesquisar os termos desse link do Google.'
+      : 'Inicie uma conversa com Chave API pessoal para ler páginas.');
+    displayPage(current, { status: 'page_read', untrustedMessage: message });
+    return;
+  }
   $('msg').value = '';
+  if (page?.args) {
+    await current.agent.handle([
+      { id: crypto.randomUUID(), name: pageReaderTool.id, args: page.args }
+    ], current.revisions);
+    return;
+  }
+  const prompt = page?.search
+    ? 'Use Google Search para pesquisar estes termos e responda à pergunta com o conteúdo encontrado. Não encaminhe para o navegador: ' + page.search
+    : text;
+  if (page?.search) {
+    current.explicitSearch = true;
+    showResearch({ status: 'searching' });
+  }
+  send(current, { realtimeInput: { text: prompt } });
   transcript(current, 'Você', text);
   current.processing = true;
   refreshState();
   log('[INPUT] Mensagem de texto enviada');
-};
+}
+
+$('send').onclick = () => void submitMessage();
+$('read-link').onclick = () => void submitMessage(true);
 $('msg').onkeydown = event => {
   if (event.key === 'Enter' && !event.isComposing) $('send').click();
 };
@@ -265,6 +318,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
 });
 initWorkspace();
+initResearchWorkspace();
 initPanels(log, refreshState, () => ({
   geminiConnected: Boolean(session?.ready && session.socket.readyState === WebSocket.OPEN),
   microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))

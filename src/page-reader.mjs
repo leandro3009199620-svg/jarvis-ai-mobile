@@ -55,6 +55,49 @@ export async function readPublicPage(input, key, signal, fetchRequest = fetch) {
   if (!Array.isArray(parts)) return { status: 'page_unreadable' };
   const answer = parts.filter(part => part?.thought !== true && typeof part?.text === 'string')
     .map(part => part.text).join('\n').trim();
-  if (!answer || answer.length > 3500 || /^https?:\/\/\S+$/i.test(answer)) return { status: 'page_unreadable' };
+  if (!answer || answer.length > 3500 || /^(?:https?:\/\/\S+|\[[^\]]*\]\(https?:\/\/[^)\s]+\))$/i.test(answer)) return { status: 'page_unreadable' };
   return { status: 'page_read', source: url, untrustedMessage: answer.split(key).join('[omitido]') };
 }
+
+export function pageFromMessage(message, { force = false } = {}) {
+  const links = [...message.matchAll(/https?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+/gi)];
+  if (!links.length && /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#][^\s]*)?$/i.test(message.trim())) {
+    return pageFromMessage('https://' + message.trim(), { force });
+  }
+  if (!links.length) return force ? { error: 'Cole um endereço público HTTPS no campo da conversa.' } : null;
+  const first = links[0];
+  const instruction = message.slice(0, first.index).trim();
+  const request = instruction + ' ' + message.slice(first.index + first[0].length);
+  if (!force && /^(?:jarvis[,\s]+)?(?:abra|abrir|acesse|navegue|mostre o link)\b/i.test(instruction) &&
+      !/\b(leia|ler|resuma|resumir|informa|diga|explique|analise|o que|e me|quais)\b|\?/.test(request.toLowerCase())) return null;
+  if (links.length > 1) return { error: 'Envie um endereço por vez para ler a página.' };
+  const raw = first[0].replace(/[.,;!?)\]}]+$/, '');
+  const url = /^www\./i.test(raw) ? 'https://' + raw : raw;
+  const question = (message.slice(0, first.index) + ' ' + message.slice(first.index + first[0].length))
+    .replace(/^[\s:—,-]+|[\s:—,-]+$/g, '').trim() || 'O que esta página informa? Resuma as informações principais.';
+  const args = pageArguments({ url, question });
+  if (!args) return { error: 'Use um endereço público HTTPS e uma pergunta curta, sem links privados ou credenciais.' };
+  const address = new URL(args.url);
+  if (['google.com', 'www.google.com'].includes(address.hostname) && address.pathname === '/search') {
+    const query = address.searchParams.get('q')?.trim();
+    if (!query || query.length > 300) return { error: 'Esse link de busca não contém um termo válido. Faça a pergunta diretamente no chat.' };
+    return { search: query };
+  }
+  if (address.hostname === 'google.com' && address.pathname === '/') {
+    address.hostname = 'www.google.com';
+    args.url = address.href;
+  }
+  return { args };
+}
+
+export const pageStatus = Object.freeze({
+  page_unreadable: 'Não consegui ler ou verificar o conteúdo dessa página. Se você puder acessar a página, cole o trecho relevante na conversa.',
+  page_paywall: 'A página está protegida por paywall. Cole o trecho que você tem autorização para compartilhar.',
+  page_key_required: 'A leitura de páginas precisa de uma chave API Gemini com acesso ao modelo de leitura.',
+  page_quota: 'A cota do Gemini para leitura de páginas foi atingida.',
+  page_service_error: 'O serviço do Gemini para leitura de páginas não respondeu corretamente.',
+  network_or_cors_error: 'Não consegui conectar ao serviço de leitura.',
+  timeout: 'A leitura expirou antes de receber uma resposta.',
+  invalid_arguments: 'O endereço ou a pergunta não pôde ser usado para leitura.',
+  declined: 'Leitura cancelada.'
+});

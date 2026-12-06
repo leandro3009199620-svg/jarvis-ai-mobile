@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent, declarations } from '../src/agent.mjs';
-import { pageArguments, pageReaderTool, readPublicPage } from '../src/page-reader.mjs';
+import { pageArguments, pageFromMessage, pageReaderTool, readPublicPage } from '../src/page-reader.mjs';
 
 const url = 'https://example.com/opening-hours';
 const input = { url, question: 'Qual é o horário?' };
@@ -58,4 +58,20 @@ test('page reader is a confirmed tool and refuses superseded permissions', async
   assert.deepEqual((await agent.handle([call], config))[0].response, { status: 'declined' });
   accepted = true;
   assert.deepEqual((await agent.handle([{ ...call, id: '2' }], config))[0].response, { status: 'verified_fixture', received: input });
+});
+
+test('routes pasted URLs to reading, preserving explicit open and search intents', () => {
+  assert.deepEqual(pageFromMessage('https://example.com/opening-hours'), {
+    args: { url, question: 'O que esta página informa? Resuma as informações principais.' }
+  });
+  assert.deepEqual(pageFromMessage('Qual é o horário? ' + url), { args: input });
+  assert.equal(pageFromMessage('JARVIS, abra ' + url), null);
+  assert.ok(pageFromMessage('Abra ' + url, { force: true }).args);
+  assert.ok(pageFromMessage('Abra ' + url + ' e me diga o horário').args);
+  assert.deepEqual(pageFromMessage('https://google.com/search?q=hor%C3%A1rio'), { search: 'horário' });
+  assert.equal(pageFromMessage('google.com').args.url, 'https://www.google.com/');
+  assert.equal(pageFromMessage('www.google.com').args.url, 'https://www.google.com/');
+  assert.equal(pageFromMessage('https://google.com/').args.url, 'https://www.google.com/');
+  assert.ok(pageFromMessage('http://example.com/').error);
+  assert.ok(pageFromMessage(url + ' https://example.com/other').error);
 });

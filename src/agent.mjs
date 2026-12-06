@@ -1,3 +1,4 @@
+import { pageArguments } from './page-reader.mjs';
 import { commandTool, controllerArgs, webAddress } from './controller.mjs';
 
 const validName = /^[a-z][a-z0-9_]{0,39}$/;
@@ -44,7 +45,7 @@ export function declarations(configs) {
       config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' :
       config.kind === 'app_link' ? ' Prepara o link oficial cadastrado. Exige toque e o iOS decide onde abrir.' : ''
     ),
-    ...(config.kind === 'webhook' && config.parameters.length ? {
+    ...((config.kind === 'webhook' || config.kind === 'page_reader') && config.parameters.length ? {
       parameters: {
         type: 'OBJECT',
         properties: Object.fromEntries(config.parameters.map(name => [name, { type: 'STRING' }])),
@@ -56,6 +57,7 @@ export function declarations(configs) {
 
 function validatedArgs(config, args = {}) {
   if (config.kind === 'controller') return controllerArgs(config, args);
+  if (config.kind === 'page_reader') return args && typeof args === 'object' && !Array.isArray(args) ? pageArguments(args) : null;
   const names = config.kind === 'webhook' ? config.parameters : [];
   if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length !== names.length ||
       !names.every(name => Object.hasOwn(args, name) && typeof args[name] === 'string' && args[name].length <= 500)) {
@@ -113,8 +115,8 @@ export async function executeWebhook(config, args, secret, signal, fetchRequest 
 }
 
 export class Agent {
-  constructor({ lookup, inspect, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
-    Object.assign(this, { lookup, inspect, secret, approve, handoff, report, execute, timeout });
+  constructor({ lookup, inspect, readPage, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
+    Object.assign(this, { lookup, inspect, readPage, secret, approve, handoff, report, execute, timeout });
     this.active = new Map();
     this.seen = new Set();
     this.externalDataReceived = false;
@@ -155,17 +157,18 @@ export class Agent {
     const start = performance.now();
     this.report(config, { status: 'started' });
     let response;
-    const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
+    const timer = setTimeout(() => controller.abort('timeout'), config.kind === 'page_reader' ? 45000 : this.timeout);
     try {
       const operation = async () => {
         if (config.kind === 'device_status') return this.inspect();
         if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera' || config.kind === 'local_file') {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
-        if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {
+        if ((config.kind === 'page_reader' || this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {
           return { status: 'declined' };
         }
         if (signal.aborted || this.lookup(name) !== config) return { status: 'not_authorized' };
+        if (config.kind === 'page_reader') return this.readPage(input, signal);
         return this.execute(config, input, this.secret(config), signal);
       };
       const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({

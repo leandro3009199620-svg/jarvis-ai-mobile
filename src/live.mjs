@@ -185,9 +185,9 @@ $('start').onclick = async () => {
     state('ERROR');
     return;
   }
-  const { functions, revisions } = toolSnapshot();
+  const { functions, revisions } = toolSnapshot({ canReadPages: mode === 'key' });
   const current = {
-    credential, revisions, webSearch, agent: sessionAgent(log, refreshState), inputText: '', outputText: '',
+    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => current.credential), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
   session = current;

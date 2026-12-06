@@ -1,3 +1,4 @@
+import { pageReaderTool, readPublicPage } from './page-reader.mjs';
 import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
 import { cameraAvailable, cameraTool, initCamera } from './camera.mjs';
 import { deviceSnapshot, deviceTools, initDevice } from './device.mjs';
@@ -26,6 +27,7 @@ let readDevice;
 
 function lookup(name) {
   if (configs.has(name)) return configs.get(name);
+  if (name === pageReaderTool.id) return pageReaderTool;
   if (name === controllerId) return controllerConfig();
   if (name === cameraTool.id && cameraAvailable()) return cameraTool;
   return deviceTools.find(tool => tool.id === name);
@@ -54,6 +56,12 @@ function announce(id, operation) {
 
 const messages = {
   started: 'Ferramenta selecionada',
+  page_read: 'Leitura da página confirmada pelo Gemini',
+  page_unreadable: 'Não foi possível verificar o conteúdo da página',
+  page_paywall: 'Página protegida por paywall',
+  page_key_required: 'Chave Gemini sem acesso ao serviço de leitura',
+  page_service_error: 'Serviço de leitura indisponível',
+  page_quota: 'Limite de leitura atingido',
   http_success: 'Resposta recebida',
   http_error: 'Falha HTTP',
   timeout: 'Tempo limite. Verifique o serviço antes de repetir.',
@@ -81,10 +89,17 @@ function approve(config, args, signal, test = false) {
   return new Promise(resolve => {
     if (signal.aborted) return resolve(false);
     const card = element('article');
-    const action = test ? 'Testar e executar' : 'Autorizar execução';
+    const reading = config.kind === 'page_reader';
+    const action = reading ? 'Ler página agora' : test ? 'Testar e executar' : 'Autorizar execução';
     card.append(element('strong', action + ' · ' + config.id));
-    card.append(element('p', config.method + ' · ' + new URL(config.target).origin));
-    card.append(element('pre', JSON.stringify(args, null, 2)));
+    if (reading) {
+      card.append(element('p', 'Somente este endereço público e a pergunta serão enviados ao Gemini.'));
+      card.append(element('pre', args.url));
+      card.append(element('p', args.question));
+    } else {
+      card.append(element('p', config.method + ' · ' + new URL(config.target).origin));
+      card.append(element('pre', JSON.stringify(args, null, 2)));
+    }
     if (config.shareResult && !test) card.append(element('p', 'O campo message da resposta será enviado ao Gemini.'));
     function finish(approved) {
       signal.removeEventListener('abort', cancel);
@@ -146,7 +161,7 @@ function renderOperations() {
   }
 }
 
-export function sessionAgent(log, updateState) {
+export function sessionAgent(log, updateState, getKey = () => '') {
   const report = (config, result, duration, test = false) => {
     const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : config.kind === 'app_link' ? 'LINK' : config.kind === 'local_camera' ? 'CÂMERA' : config.kind === 'local_file' ? 'ARQUIVOS' : config.kind === 'device_status' ? 'APARELHO' : 'HTTPS';
     const message = messages[result.status] ?? 'Operação encerrada';
@@ -179,6 +194,7 @@ export function sessionAgent(log, updateState) {
   renderConnectors(report);
   activeAgent = new Agent({
     lookup,
+    readPage: (input, signal) => readPublicPage(input, getKey(), signal),
     inspect: () => ({ status: 'device_status_read', ...readDevice() }),
     secret: config => credentials.get(config.id),
     approve,
@@ -202,10 +218,11 @@ export function endActions() {
   for (const { remove } of pending.values()) remove();
 }
 
-export function toolSnapshot() {
+export function toolSnapshot({ canReadPages = false } = {}) {
   const registered = [...configs.values()].filter(config => config.enabled);
   if (lookup(controllerId)?.kind === 'controller') registered.push(controllerConfig());
   if (lookup(cameraTool.id) === cameraTool) registered.push(cameraTool);
+  if (canReadPages && lookup(pageReaderTool.id) === pageReaderTool) registered.push(pageReaderTool);
   registered.push(...deviceTools.filter(tool => lookup(tool.id) === tool));
   return { functions: declarations(registered), revisions: new Map(registered.map(config => [config.id, config.revision])) };
 }
@@ -414,7 +431,7 @@ export function initPanels(log, updateState, connection) {
     announce('connector-status', () => {
       const data = new FormData(form);
       const id = data.get('toolId').trim();
-      if (!editingConnector && ([controllerId, cameraTool.id].includes(id) || deviceTools.some(tool => tool.id === id))) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
+      if (!editingConnector && ([controllerId, cameraTool.id, pageReaderTool.id].includes(id) || deviceTools.some(tool => tool.id === id))) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
       if (!editingConnector && configs.has(id)) throw new Error('Este identificador já está cadastrado.');
       const value = data.get('secret').trim();
       const authHeader = data.get('authHeader').trim();

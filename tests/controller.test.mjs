@@ -91,3 +91,19 @@ test('agent prepares a manual handoff and rejects revoked permissions', async ()
   current = { ...config, revision: 'v2', commands: ['battery'] };
   assert.equal((await tool.handle([{ ...call, id: 'b' }], advertised))[0].response.status, 'not_authorized');
 });
+
+test('browser tools validate HTTPS addresses and preserve search text', () => {
+  assert.deepEqual(controllerArgs(config, { comando: 'safari' }), { comando: 'safari' });
+  const search = { comando: 'web_search', valor: 'previsão em São Paulo & região' };
+  assert.deepEqual(controllerArgs(config, search), search);
+  assert.deepEqual(JSON.parse(new URL(controllerURL(search)).searchParams.get('text')), { versao: 1, ...search });
+  assert.deepEqual(controllerArgs(config, { comando: 'web_open', valor: 'https://www.apple.com/br' }), {
+    comando: 'web_open', valor: 'https://www.apple.com/br'
+  });
+  for (const valor of [
+    'javascript:alert(1)', 'http://example.com', 'https://user:secret@example.com', 'https://www.apple.com@evil.com',
+    'https://127.0.0.1', 'https://router.local/', 'https://example.com:9000/', 'https://example.com\\evil',
+    'https://exam\nple.com'
+  ]) assert.equal(controllerArgs(config, { comando: 'web_open', valor }), null);
+  assert.equal(controllerArgs(config, { comando: 'web_search', valor: 'x\ny' }), null);
+});

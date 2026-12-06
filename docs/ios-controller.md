@@ -19,6 +19,7 @@ Crie um bloco **Se** para cada `comando` que quer usar, antes do último **Parar
 
 | Comando | Entrada | Ação no Atalhos |
 | --- | --- | --- |
+| `safari`, `web_search`, `web_open` | Veja o guia | [Navegação no iPhone](device-monitoring.md#comandos-de-navegador). |
 | `whatsapp` | Nenhuma | **Abrir App** com WhatsApp. |
 | `spotify` | Nenhuma | **Abrir App** com Spotify. |
 | `apple_music` | Nenhuma | **Abrir App** com Música. |

@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.2 · Universal iOS Controller
+# JARVIS Mobile 1.2.1 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -15,6 +15,10 @@ O shell abre offline após a primeira instalação do cache. Gemini Live e webho
 Monte um único Atalho chamado **JARVIS Controller**, habilite seus comandos em **Conectores → JARVIS Controller** e reinicie a conversa. A biblioteca envia uma operação e parâmetros validados ao Atalhos. Ações sensíveis exigem confirmação e cada comando depende das ações e permissões configuradas no iPhone.
 
 Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial instalada não reconhecer o retorno, faça o teste pela aba do Safari. O resultado chega à interface e pode ser incluído em uma nova conversa com sua autorização. [Guia do controlador, contrato e distribuição](docs/ios-controller.md)
+
+## Navegação e monitoramento do iPhone
+
+Habilite **Pesquisa na web** e **Abrir página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
 
 ## Atalhos personalizados do iPhone
 

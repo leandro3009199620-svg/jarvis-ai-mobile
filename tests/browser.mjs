@@ -132,11 +132,33 @@ try {
   `);
   await evaluate(`
     document.querySelector('#key').value = 'test-gemini-value';
+    document.querySelector('#web-search').checked = true;
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'jarvis_controller']);
   assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['web_search', 'flashlight', 'battery']);
+
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
+  const metadata = {
+    webSearchQueries: ['weather'],
+    groundingChunks: [{ web: { uri: 'https://weather.example/', title: 'Fonte do clima' } }],
+    searchEntryPoint: { renderedContent:
+      '<div><a href="https://www.google.com/search?q=weather" onclick="window.injected=true">Clima</a><a href="javascript:alert(1)">bad</a><script>window.injected=true</script></div>'
+    }
+  };
+  await evaluate(`
+    document.querySelector('#retain-history').checked = true;
+    live.receive({ serverContent: { groundingMetadata: ${JSON.stringify(metadata)} } });
+    live.receive({ serverContent: { outputTranscription: { text: 'Resposta do clima' },
+      modelTurn: { parts: [{ inlineData: { data: 'AAAAAA==', mimeType: 'audio/pcm;rate=24000' } }] }, turnComplete: true } });
+  `);
+  await until(() => evaluate("document.querySelector('#dialog .grounding') !== null"));
+  assert.equal(await evaluate("document.querySelector('#dialog .grounding a').href"), 'https://weather.example/');
+  assert.equal(await evaluate("document.querySelector('.grounding-suggestions div').shadowRoot.querySelectorAll('a').length"), 1);
+  assert.equal(await evaluate("document.querySelector('.grounding-suggestions div').shadowRoot.querySelector('a').hasAttribute('onclick')"), false);
+  assert.equal(await evaluate("JSON.stringify(localStorage).includes('Resposta do clima')"), false);
+  assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('Streaming de áudio recebido')"), true);
 
   const call = (id, name, args) => evaluate(`live.receive({ toolCall: { functionCalls: [${JSON.stringify({ id, name, args })}] } })`);
   await call('request-1', 'webhook', { dia: 'hoje' });
@@ -210,7 +232,7 @@ try {
   assert.match(await evaluate("document.querySelector('#msg').value"), /73%/);
   await cdp('Page.navigate', { url: callback });
   await until(() => evaluate("document.querySelector('#controller-receipt')?.textContent.includes('sem solicitação válida')"));
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

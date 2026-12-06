@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.2.1 · Universal iOS Controller
+# JARVIS Mobile 1.2.2 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -9,6 +9,12 @@ PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, 
 3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
+
+## Perguntar sobre clima e assuntos atuais
+
+Em **Conexão Gemini · Charon**, marque **Pesquisar na web durante a conversa** antes de iniciar. Pergunte, por exemplo, “Vai chover hoje em São Paulo?”. O Gemini pode usar Google Search e responder com a voz Charon. As referências que o serviço devolver aparecem junto à resposta. Esse modo não usa a localização do iPhone, não precisa de Atalho e fica desligado por padrão. Se sua conta ou modelo não aceitar busca, desmarque a opção e abra outra sessão.
+
+O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
 
 ## JARVIS Controller
 

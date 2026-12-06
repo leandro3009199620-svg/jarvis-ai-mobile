@@ -47,3 +47,7 @@ canvas{height:auto;max-height:none;max-width:min(420px, 58dvh);margin:auto}
 #controller-commands article{padding:8px 0}
 #controller-commands label{font-size:14px;color:#c9edff}
 #controller-commands p{margin:4px 0}
+
+.grounding{margin:5px 0 12px;overflow-wrap:anywhere}
+.grounding ul{margin:4px 0;padding-inline-start:22px}
+.grounding-suggestions{contain:paint;white-space:normal;overflow:auto}

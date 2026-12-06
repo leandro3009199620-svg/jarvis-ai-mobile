@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent, declarations, endpoint, executeWebhook, shortcutURL, validateConnector } from '../src/agent.mjs';
 import { Memory } from '../src/memory.mjs';
+import { collectGrounding } from '../src/grounding.mjs';
 import { pcm } from '../src/audio.mjs';
 import { liveURL, setupMessage } from '../src/protocol.mjs';
 
@@ -129,4 +130,31 @@ test('capture encodes 16 kHz signed little-endian PCM and a live signal level', 
   const { data, level } = pcm(Float32Array.of(0.25, 0.25, 0.25, -0.5, -0.5, -0.5), 48000);
   assert.deepEqual([...Buffer.from(data, 'base64')], [0, 32, 0, 192]);
   assert.equal(level, 1);
+});
+
+test('Google Search is session opt-in and coexists with registered tools and Charon audio', () => {
+  const functions = declarations([webhook]);
+  const { setup } = setupMessage('gemini-4-live', functions, true);
+  assert.deepEqual(setup.tools, [{ functionDeclarations: functions }, { googleSearch: {} }]);
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Charon');
+  assert.deepEqual(setupMessage('gemini-4-live', [], true).setup.tools, [{ googleSearch: {} }]);
+  assert.deepEqual(setupMessage('gemini-4-live', functions).setup.tools, [{ functionDeclarations: functions }]);
+});
+
+test('accumulates verified metadata across frames, bounding and deduplicating source links', () => {
+  const turn = { sources: new Map(), suggestions: '', searched: false };
+  collectGrounding(turn, {});
+  assert.equal(turn.searched, false);
+  collectGrounding(turn, { groundingChunks: [
+    { web: { uri: 'javascript:alert(1)', title: 'Invalid' } },
+    { web: { uri: 'https://user:pass@example.com/' } },
+    { web: { uri: 'https://weather.example/today', title: 'Weather' } }
+  ] });
+  collectGrounding(turn, {
+    groundingChunks: [{ web: { uri: 'https://weather.example/today', title: 'Weather Today' } }],
+    searchEntryPoint: { renderedContent: '<div>Example</div>' }
+  });
+  assert.deepEqual([...turn.sources], [['https://weather.example/today', 'Weather Today']]);
+  assert.equal(turn.suggestions, '<div>Example</div>');
+  assert.equal(turn.searched, true);
 });

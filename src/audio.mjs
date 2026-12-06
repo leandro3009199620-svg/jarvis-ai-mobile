@@ -80,3 +80,45 @@ export class Playback {
     this.onChange();
   }
 }
+
+// Keep a short lead-in and tail around speech; let Gemini's automatic VAD segment turns.
+export class SilenceGate {
+  constructor(send, { threshold = 0.025, leadMs = 160, tailMs = 1000 } = {}) {
+    Object.assign(this, { send, threshold, leadMs, tailMs });
+    this.reset();
+  }
+
+  reset() {
+    this.pending = [];
+    this.pendingMs = 0;
+    this.quietMs = 0;
+    this.active = false;
+  }
+
+  push(frame, durationMs) {
+    const speaking = frame.level >= this.threshold;
+    if (speaking) {
+      this.quietMs = 0;
+      if (!this.active) {
+        for (const previous of this.pending) this.send(previous.data);
+        this.pending = [];
+        this.pendingMs = 0;
+        this.active = true;
+      }
+      this.send(frame.data);
+    } else if (this.active) {
+      this.quietMs += durationMs;
+      this.send(frame.data);
+      if (this.quietMs >= this.tailMs) {
+        this.send(null);
+        this.active = false;
+      }
+    } else {
+      this.pending.push({ data: frame.data, durationMs });
+      this.pendingMs += durationMs;
+      while (this.pendingMs > this.leadMs && this.pending.length > 1) {
+        this.pendingMs -= this.pending.shift().durationMs;
+      }
+    }
+  }
+}

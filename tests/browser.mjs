@@ -99,7 +99,7 @@ try {
       constructor(url) {
         window.socketURL = url;
         window.live = this;
-        setTimeout(() => this.onopen(), 0);
+        setTimeout(() => this.onopen?.(), 0);
       }
       send(raw) {
         const message = JSON.parse(raw);
@@ -168,6 +168,17 @@ try {
   assert.equal(await evaluate("document.querySelector('#key').value"), '');
   assert.equal(await evaluate("JSON.stringify(localStorage).includes('test-gemini-value')"), false);
   await evaluate(`
+    document.querySelector('#model-choice').value = 'gemini-3.8-live';
+    document.querySelector('#live-diagnose').click();
+  `);
+  await until(() => evaluate("document.querySelector('#diagnostic-status').textContent.includes('Setup confirmado')"));
+  assert.equal(await evaluate("framesSent.length === 1 && live.readyState === 3"), true);
+  assert.equal(await evaluate('framesSent[0].setup.model'), 'models/gemini-3.8-live');
+  assert.equal(await evaluate('framesSent[0].setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName'), 'Charon');
+  assert.equal(await evaluate("document.querySelector('#status').textContent"), 'STANDBY');
+  await evaluate(`
+    framesSent.length = 0;
+    document.querySelector('#model-choice').value = 'gemini-4-live';
     document.querySelector('#web-search').checked = true;
     document.querySelector('#start').click();
   `);

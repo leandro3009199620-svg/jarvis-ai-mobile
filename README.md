@@ -1,11 +1,11 @@
-# JARVIS Mobile 1.5.3 · Universal iOS Controller
+# JARVIS Mobile 1.6 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
 ## Instalar ou atualizar pelo iPhone
 
 1. Após a publicação da versão, abra o [JARVIS Mobile](https://leandro3009199620-svg.github.io/jarvis-ai-mobile/) no Safari. Toque em **Compartilhar → Adicionar à Tela de Início**. Para atualizar uma instalação anterior, encerre a sessão, feche a PWA e outras abas do JARVIS, depois reabra com internet.
-2. Em **Conexão Gemini · Charon**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Mantenha `gemini-4-live` e permita o microfone.
+2. Em **Conexão Gemini · Charon**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Selecione o modelo Live e permita o microfone ao iniciar a conversa.
 3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A cópia em memória da credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
@@ -27,6 +27,25 @@ A chave fica criptografada no IndexedDB com uma chave de criptografia não expor
 Em **Conexão Gemini · Charon**, marque **Pesquisar na web durante a conversa** antes de iniciar. Pergunte, por exemplo, “Vai chover hoje em São Paulo?”. O Gemini pode usar Google Search e responder com a voz Charon. As referências que o serviço devolver aparecem junto à resposta. Esse modo não usa a localização do iPhone, não precisa de Atalho e fica desligado por padrão. Se sua conta ou modelo não aceitar busca, desmarque a opção e abra outra sessão.
 
 O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
+
+## Diagnosticar a conexão Gemini Live
+
+1. Em **Ajustes → Conexão Gemini · Charon**, escolha **Gemini 4 Live** (padrão), **Gemini 3.8 Live** ou **Gemini 3.1 Flash Live Preview**. Para um identificador específico, use **Outro modelo Live**. A configuração da voz Charon é a mesma em todos.
+2. Com a conversa encerrada e uma chave pessoal informada ou salva, toque em **Diagnosticar conexão Gemini**. O teste abre o WebSocket e verifica se o Gemini confirma o setup do modelo e das ferramentas habilitadas. Ele termina sem abrir o microfone ou enviar áudio. Para tokens temporários, inicie uma conversa, pois o teste poderia consumir um token de uso único.
+3. Consulte **Atividade**. `WS` indica fechamento do WebSocket, `API` indica erro recebido no protocolo Live e `HTTP` identifica a chamada separada de leitura ou pesquisa com `gemini-3.8-flash`. Compare o limite do modelo e do projeto da chave que o JARVIS usa no [Google AI Studio](https://aistudio.google.com/rate-limit).
+
+| Evento | Comportamento |
+| --- | --- |
+| `429` ou `RESOURCE_EXHAUSTED` | Exibe a resposta do provedor. No Live, o intervalo inicial de reconexão é de cerca de 5 segundos. |
+| `1008` | Exibe a razão enviada pelo servidor. Uma rejeição de política, modelo ou configuração encerra a tentativa. Uma razão explícita de limite é tratada como tal. |
+| `1011` ou `503` | Registra a falha interna ou indisponibilidade. No Live, começa a reconexão em cerca de 1 segundo. |
+| Falha de handshake sem detalhes | O Safari pode expor só um erro de transporte e o fechamento `1006`. Nesse caso, o JARVIS informa os dados disponíveis. |
+
+As reconexões Live usam até quatro tentativas consecutivas com atraso exponencial e pequena variação. A mesma instância da PWA aguarda o fechamento do socket anterior antes de abrir outro. Quando o Gemini disponibiliza um handle válido, o JARVIS tenta retomar a sessão. O handle fica em memória e é descartado ao encerrar. Uma chave API pode iniciar uma nova sessão se não houver handle. Uma nova sessão não tem o contexto da anterior no servidor. Solicitações pendentes são canceladas localmente e a execução de ferramentas não é reenviada pelo JARVIS. O envio de PCM para após uma pausa de aproximadamente um segundo e volta quando há voz detectada.
+
+O shell usa um cache versionado por endereço da PWA. Se **Atualizar JARVIS** aparecer, toque nele para ativar a atualização e recarregar sem apagar a memória local. Anote o código e a descrição em **Atividade** ao investigar falhas. Credenciais e handles são ocultados nos diagnósticos.
+
+[Protocolo WebSocket](https://ai.google.dev/api/live) · [Gerenciamento de sessões](https://ai.google.dev/gemini-api/docs/live-session) · [Function Calling e modelos Live](https://ai.google.dev/gemini-api/docs/live-tools) · [Tokens temporários](https://ai.google.dev/gemini-api/docs/ephemeral-tokens)
 
 ## Pesquisa por voz na própria interface
 

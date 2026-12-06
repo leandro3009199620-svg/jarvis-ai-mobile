@@ -196,7 +196,10 @@ export function sessionAgent(log, updateState, getKey = () => '', onPageResult =
   renderConnectors(report);
   activeAgent = new Agent({
     lookup,
-    readPage: (input, signal) => readPublicPage(input, getKey(), signal),
+    readPage: (input, signal) => {
+      onPageResult({ status: 'page_fetching' });
+      return readPublicPage(input, getKey(), signal);
+    },
     inspect: () => ({ status: 'device_status_read', ...readDevice() }),
     secret: config => credentials.get(config.id),
     approve,

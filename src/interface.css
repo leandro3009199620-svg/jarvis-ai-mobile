@@ -132,3 +132,34 @@ a{color:#72dcff}
 #device-image{max-width:100%;max-height:46dvh;object-fit:contain}#device-text{max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 
 #read-link{margin-top:8px;width:auto;padding:8px 12px;font-size:13px}
+
+.research-workspace{
+  --research-line:#345261;--research-gold:#ffc989;
+  position:relative;margin:0 0 16px;padding:12px;border:1px solid #385967;border-radius:12px;
+  background:radial-gradient(ellipse at 25% 0,#153f50aa,transparent 65%),
+    repeating-linear-gradient(0deg,#478fa426 0 1px,transparent 1px 20px),
+    repeating-linear-gradient(90deg,#478fa426 0 1px,transparent 1px 20px),#09141f;
+  scroll-margin-top:10px;
+}
+.research-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px;padding:0 0 8px;border-block-end:1px solid #345261}
+.research-header h2{margin:0;font-size:15px;letter-spacing:.06em}
+.research-header button{width:auto;padding:7px 12px;font-size:13px}
+.research-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.research-card{
+  min-width:0;position:relative;padding:12px;margin:0;border:1px solid #345261;border-radius:8px;
+  background:#0b1724;box-shadow:0 8px 14px #0004;
+}
+.research-card::before{content:"";position:absolute;top:-1px;left:10px;width:34px;height:2px;background:var(--accent)}
+.research-card h3{margin:0 0 8px;font-size:12px;letter-spacing:.075em;color:#b3d7e6}
+.research-main{grid-column:1/-1}
+#research-answer{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42dvh;overflow:auto;color:#e6f2fb;line-height:1.6;font-size:15px}
+#research-sources{font-size:13px;max-height:32dvh;overflow:auto;overflow-wrap:anywhere}
+#research-state{margin:0;color:var(--research-gold)}
+.research-workspace[data-status=complete] #research-state{color:var(--accent)}
+.research-progress::before{background:var(--research-gold)}
+@media(min-width:700px){
+  .research-workspace{padding:14px}
+  .research-panels{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+  .research-main{grid-column:1;grid-row:span 2;align-self:stretch}
+  .research-progress,.research-references{grid-column:2}
+}

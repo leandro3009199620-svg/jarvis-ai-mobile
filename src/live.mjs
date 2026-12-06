@@ -1,3 +1,4 @@
+import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
 import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
 import { initCredentials } from './credentials.mjs';
@@ -144,7 +145,17 @@ function handleContent(current, content) {
   }
   if (content.turnComplete) {
     transcript(current, 'Você', current.inputText);
-    transcript(current, 'Jarvis', current.outputText, current.grounding);
+    if (current.grounding?.searched || current.explicitSearch) {
+      showResearch({
+        answer: current.outputText, grounding: current.grounding,
+        status: current.grounding?.searched ? 'complete' : 'unverified'
+      });
+      document.getElementById('research-workspace').scrollIntoView({ block: 'start' });
+      transcript(current, 'Jarvis', current.outputText, { searched: true, sources: new Map() });
+      current.explicitSearch = false;
+    } else {
+      transcript(current, 'Jarvis', current.outputText);
+    }
     if (current.grounding?.searched) log('[WEB] Referências de pesquisa recebidas do Gemini');
     current.grounding = undefined;
     current.inputText = current.outputText = '';
@@ -253,9 +264,15 @@ $('start').onclick = async () => {
 
 $('stop').onclick = () => stop();
 function displayPage(current, result) {
+  if (result.status === 'started' || result.status === 'page_fetching') {
+    showResearch({ status: result.status === 'started' ? 'confirming' : 'reading' });
+    return;
+  }
   const message = result.status === 'page_read' ? result.untrustedMessage : pageStatus[result.status];
   if (!message) return;
-  revealWindow('chat-window', { scroll: true });
+  showResearch({ answer: message, source: result.source, status: result.source ? 'complete' : 'failed' });
+  revealWindow('chat-window');
+  document.getElementById('research-workspace').scrollIntoView({ block: 'start' });
   transcript(current, 'Leitura da página', message, { searched: true, sources: new Map() });
 }
 
@@ -281,6 +298,10 @@ async function submitMessage(forceRead = false) {
   const prompt = page?.search
     ? 'Use Google Search para pesquisar estes termos e responda à pergunta com o conteúdo encontrado. Não encaminhe para o navegador: ' + page.search
     : text;
+  if (page?.search) {
+    current.explicitSearch = true;
+    showResearch({ status: 'searching' });
+  }
   send(current, { realtimeInput: { text: prompt } });
   transcript(current, 'Você', text);
   current.processing = true;
@@ -297,6 +318,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
 });
 initWorkspace();
+initResearchWorkspace();
 initPanels(log, refreshState, () => ({
   geminiConnected: Boolean(session?.ready && session.socket.readyState === WebSocket.OPEN),
   microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))

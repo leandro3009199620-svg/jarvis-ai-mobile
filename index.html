@@ -18,14 +18,35 @@
 <header class="workspace-header">
   <a class="brand" href="#voice-window"><span class="brand-mark" aria-hidden="true"></span>J.A.R.V.I.S.</a>
   <nav aria-label="Painéis rápidos">
+    <a href="#research-workspace" id="research-reopen" hidden>Pesquisa</a>
     <a href="#chat-window">Conversa</a>
     <a href="#activity-window">Atividade</a>
     <a href="#device-window">Dispositivo</a>
     <a href="#settings-window">Ajustes</a>
   </nav>
-  <span class="version">LIVE / 1.4.1</span>
+  <span class="version">LIVE / 1.5</span>
 </header>
 <section id="actions" aria-label="Ações aguardando autorização"></section>
+<section id="research-workspace" class="research-workspace" aria-labelledby="research-title" hidden>
+  <header class="research-header">
+    <h2 id="research-title">Mesa de pesquisa</h2>
+    <button id="research-close" type="button" class="alt">Recolher</button>
+  </header>
+  <div class="research-panels">
+    <article class="research-card research-main">
+      <h3>Resposta</h3>
+      <div id="research-answer" aria-live="polite"></div>
+    </article>
+    <article class="research-card research-progress">
+      <h3>Andamento</h3>
+      <p id="research-state" role="status"></p>
+    </article>
+    <article class="research-card research-references">
+      <h3>Fontes da consulta</h3>
+      <div id="research-sources"></div>
+    </article>
+  </div>
+</section>
 <div class="workspace" id="workspace">
 <section id="voice-window" class="panel core-panel" aria-labelledby="voice-title">
   <div class="panel-header"><h1 id="voice-title">Núcleo de voz</h1><span class="panel-badge">CHARON</span></div>

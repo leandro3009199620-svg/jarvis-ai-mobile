@@ -1,4 +1,4 @@
-import { pageArguments } from './page-reader.mjs';
+import { googleQuery, pageArguments, searchArguments, searchTool } from './page-reader.mjs';
 import { commandTool, controllerArgs, webAddress } from './controller.mjs';
 
 const validName = /^[a-z][a-z0-9_]{0,39}$/;
@@ -45,7 +45,7 @@ export function declarations(configs) {
       config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' :
       config.kind === 'app_link' ? ' Prepara o link oficial cadastrado. Exige toque e o iOS decide onde abrir.' : ''
     ),
-    ...((config.kind === 'webhook' || config.kind === 'page_reader') && config.parameters.length ? {
+    ...((config.kind === 'webhook' || config.kind === 'page_reader' || config.kind === 'web_research') && config.parameters.length ? {
       parameters: {
         type: 'OBJECT',
         properties: Object.fromEntries(config.parameters.map(name => [name, { type: 'STRING' }])),
@@ -57,6 +57,7 @@ export function declarations(configs) {
 
 function validatedArgs(config, args = {}) {
   if (config.kind === 'controller') return controllerArgs(config, args);
+  if (config.kind === 'web_research') return searchArguments(args);
   if (config.kind === 'page_reader') return args && typeof args === 'object' && !Array.isArray(args) ? pageArguments(args) : null;
   const names = config.kind === 'webhook' ? config.parameters : [];
   if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length !== names.length ||
@@ -115,8 +116,8 @@ export async function executeWebhook(config, args, secret, signal, fetchRequest 
 }
 
 export class Agent {
-  constructor({ lookup, inspect, readPage, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
-    Object.assign(this, { lookup, inspect, readPage, secret, approve, handoff, report, execute, timeout });
+  constructor({ lookup, inspect, readPage, searchWeb, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
+    Object.assign(this, { lookup, inspect, readPage, searchWeb, secret, approve, handoff, report, execute, timeout });
     this.active = new Map();
     this.seen = new Set();
     this.externalDataReceived = false;
@@ -149,17 +150,22 @@ export class Agent {
   async run({ id, name, args }, advertised) {
     const config = this.lookup(name);
     if (!config?.enabled || advertised.get(name) !== config.revision) return { id, name, response: { status: 'not_authorized' } };
-    const input = validatedArgs(config, args);
+    let input = validatedArgs(config, args);
+    const legacySearch = config.kind === 'controller' && input &&
+      (input.comando === 'web_search' ? input.valor : input.comando === 'web_open' ? googleQuery(input.valor) : null);
+    if (legacySearch) input = searchArguments({ query: legacySearch });
+    const operationConfig = legacySearch ? searchTool : config;
     if (!input) return { id, name, response: { status: 'invalid_arguments' } };
     const controller = new AbortController();
     const { signal } = controller;
     this.active.set(id, controller);
     const start = performance.now();
-    this.report(config, { status: 'started' });
+    this.report(operationConfig, { status: 'started' });
     let response;
-    const timer = setTimeout(() => controller.abort('timeout'), config.kind === 'page_reader' ? 45000 : this.timeout);
+    const timer = setTimeout(() => controller.abort('timeout'), ['page_reader', 'web_research'].includes(operationConfig.kind) ? 45000 : this.timeout);
     try {
       const operation = async () => {
+        if (operationConfig.kind === 'web_research') return this.searchWeb(input, signal);
         if (config.kind === 'device_status') return this.inspect();
         if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera' || config.kind === 'local_file') {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
@@ -182,8 +188,9 @@ export class Agent {
       this.active.delete(id);
     }
     if (response.untrustedMessage) this.externalDataReceived = true;
-    this.report(config, response, Math.round(performance.now() - start));
-    if (signal.reason !== 'server') return { id, name, response };
+    this.report(operationConfig, response, Math.round(performance.now() - start));
+    const { grounding, ...toolResult } = response;
+    if (signal.reason !== 'server') return { id, name, response: toolResult };
     return null;
   }
 }

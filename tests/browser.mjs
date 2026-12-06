@@ -169,7 +169,7 @@ try {
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
   assert.equal(await evaluate("new URL(window.socketURL).searchParams.get('key')"), 'test-gemini-value');
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'read_public_page', 'device_status', 'select_local_file']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'read_public_page', 'search_public_web', 'device_status', 'select_local_file']);
   assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
@@ -267,8 +267,14 @@ try {
     window.reads = 0;
     window.fetch = (url, options) => {
       if (!String(url).endsWith(':generateContent')) return realFetch(url, options);
-      reads++;
       const body = JSON.parse(options.body);
+      if (body.tools[0].googleSearch) {
+        return Promise.resolve(Response.json({ candidates: [{
+          groundingMetadata: { groundingChunks: [{ web: { uri: 'https://weather.example/', title: 'Fonte meteorológica' } }] },
+          content: { parts: [{ text: 'A previsão informa chuva no fim da tarde.' }] }
+        }] }));
+      }
+      reads++;
       return Promise.resolve(Response.json({ candidates: [{
         urlContextMetadata: { urlMetadata: [{
           retrievedUrl: JSON.parse(body.contents[0].parts[0].text).url,
@@ -336,11 +342,13 @@ try {
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'invalid_arguments');
 
   await call('web-1', 'jarvis_controller', { comando: 'web_search', valor: 'previsão em São Paulo & região' });
-  await until(() => evaluate("document.querySelector('#actions a')?.textContent.includes('Pesquisa na web')"));
-  assert.equal(await evaluate("document.querySelector('#actions a').href"), 'https://www.google.com/search?q=previs%C3%A3o+em+S%C3%A3o+Paulo+%26+regi%C3%A3o');
-  assert.equal(await evaluate("document.querySelector('#actions a').rel"), 'noopener noreferrer');
-  await evaluate("document.querySelector('#actions button').click()");
-  assert.match(await evaluate("document.querySelector('#device-monitoring').textContent"), /Ultra 9/);
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'web-1'"));
+  assert.equal(await evaluate("document.querySelector('#actions a')"), null);
+  assert.equal(await evaluate("document.querySelector('#research-answer').textContent"), 'A previsão informa chuva no fim da tarde.');
+  assert.equal(await evaluate("document.querySelector('#research-sources a').textContent"), 'Fonte meteorológica');
+  assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Consulta concluída');
+  assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'web_researched');
+  assert.equal(await evaluate("Object.hasOwn(framesSent.at(-1).toolResponse.functionResponses[0].response, 'grounding')"), false);
 
   await call('app-1', 'jarvis_controller', { comando: 'spotify_link' });
   await until(() => evaluate("document.querySelector('#actions a')?.href === 'https://open.spotify.com/'"));

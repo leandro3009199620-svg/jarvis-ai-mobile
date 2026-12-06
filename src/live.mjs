@@ -154,10 +154,11 @@ function handleContent(current, content) {
       transcript(current, 'Jarvis', current.outputText, { searched: true, sources: new Map() });
       current.explicitSearch = false;
     } else {
-      transcript(current, 'Jarvis', current.outputText);
+      transcript(current, 'Jarvis', current.outputText, current.researchedWithTool ? { searched: true, sources: new Map() } : undefined);
     }
     if (current.grounding?.searched) log('[WEB] Referências de pesquisa recebidas do Gemini');
     current.grounding = undefined;
+    current.researchedWithTool = false;
     current.inputText = current.outputText = '';
     current.processing = false;
   }
@@ -204,8 +205,8 @@ $('start').onclick = async () => {
   }
   const { functions, revisions } = toolSnapshot({ canReadPages: mode === 'key' });
   const current = {
-    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => current.credential, result => {
-      if (session === current) displayPage(current, result);
+    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => mode === 'key' ? current.credential : '', (result, kind) => {
+      if (session === current) displayPage(current, result, kind === 'web_research');
     }), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
@@ -263,17 +264,18 @@ $('start').onclick = async () => {
 };
 
 $('stop').onclick = () => stop();
-function displayPage(current, result) {
+function displayPage(current, result, isSearch = false) {
   if (result.status === 'started' || result.status === 'page_fetching') {
-    showResearch({ status: result.status === 'started' ? 'confirming' : 'reading' });
+    showResearch({ status: isSearch ? 'searching' : result.status === 'started' ? 'confirming' : 'reading' });
     return;
   }
-  const message = result.status === 'page_read' ? result.untrustedMessage : pageStatus[result.status];
+  if (result.status === 'web_researched') current.researchedWithTool = true;
+  const message = ['page_read', 'web_researched'].includes(result.status) ? result.untrustedMessage : pageStatus[result.status];
   if (!message) return;
-  showResearch({ answer: message, source: result.source, status: result.source ? 'complete' : 'failed' });
+  showResearch({ answer: message, source: result.source, grounding: result.grounding, status: result.source || result.grounding ? 'complete' : 'failed' });
   revealWindow('chat-window');
   document.getElementById('research-workspace').scrollIntoView({ block: 'start' });
-  transcript(current, 'Leitura da página', message, { searched: true, sources: new Map() });
+  transcript(current, isSearch ? 'Pesquisa na web' : 'Leitura da página', message, { searched: true, sources: new Map() });
 }
 
 async function submitMessage(forceRead = false) {

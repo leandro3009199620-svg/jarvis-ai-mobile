@@ -1,1 +1,18 @@
-{"name":"JARVIS Mobile Live","short_name":"JARVIS","start_url":"./","scope":"./","display":"standalone","background_color":"#04101e","theme_color":"#04101e","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+{
+  "name": "JARVIS Mobile",
+  "short_name": "JARVIS",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04101e",
+  "theme_color": "#04101e",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "description": "Assistente de voz com Gemini Live e ferramentas autorizadas"
+}

@@ -1,0 +1,174 @@
+const validName = /^[a-z][a-z0-9_]{0,39}$/;
+const reserved = new Set(['constructor', 'prototype', '__proto__']);
+export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+export function endpoint(value) {
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error('Use uma URL HTTPS sem usuário, senha, consulta ou fragmento.');
+  }
+  return url;
+}
+
+export function validateConnector(config) {
+  if (!validName.test(config.id) || reserved.has(config.id)) throw new Error('Use um identificador com 1 a 40 letras minúsculas, números ou sublinhados, começando com letra.');
+  if (!config.description || config.description.length > 240) throw new Error('Informe uma descrição de até 240 caracteres.');
+  if (config.kind === 'shortcut') {
+    if (!config.target || config.target.length > 120) throw new Error('Informe o nome exato do Atalho.');
+    return config;
+  }
+  if (config.kind !== 'webhook' || !methods.includes(config.method)) throw new Error('Tipo ou método inválido.');
+  endpoint(config.target);
+  if (config.authHeader && !/^(authorization|x-[a-z0-9-]{1,50})$/i.test(config.authHeader)) throw new Error('Cabeçalho permitido: Authorization ou X-…');
+  if (config.authHeader && /^x-(http-method|method|original|rewrite|forwarded|real-ip|host|n8n-api-key)/i.test(config.authHeader)) throw new Error('Cabeçalho reservado.');
+  if (!Array.isArray(config.parameters) || config.parameters.length > 12 || new Set(config.parameters).size !== config.parameters.length ||
+      config.parameters.some(name => !validName.test(name) || reserved.has(name))) throw new Error('Use até 12 parâmetros distintos com identificadores válidos.');
+  return config;
+}
+
+export function shortcutURL(name) {
+  return 'shortcuts://run-shortcut?name=' + encodeURIComponent(name);
+}
+
+export function declarations(configs) {
+  return configs.filter(config => config.enabled).map(config => ({
+    name: config.id,
+    description: config.description + (config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' : ''),
+    ...(config.kind === 'webhook' && config.parameters.length ? {
+      parameters: {
+        type: 'OBJECT',
+        properties: Object.fromEntries(config.parameters.map(name => [name, { type: 'STRING' }])),
+        required: config.parameters
+      }
+    } : {})
+  }));
+}
+
+function validatedArgs(config, args = {}) {
+  const names = config.kind === 'webhook' ? config.parameters : [];
+  if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length !== names.length ||
+      !names.every(name => Object.hasOwn(args, name) && typeof args[name] === 'string' && args[name].length <= 500)) {
+    return null;
+  }
+  return Object.fromEntries(names.map(name => [name, args[name]]));
+}
+
+export async function executeWebhook(config, args, secret, signal, fetchRequest = fetch) {
+  const url = endpoint(config.target);
+  const headers = new Headers({ Accept: 'application/json' });
+  if (config.authHeader) {
+    if (!secret) return { status: 'auth_required' };
+    headers.set(config.authHeader, secret);
+  }
+  const options = { method: config.method, headers, signal, credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' };
+  if (config.method === 'GET') {
+    url.search = new URLSearchParams(args);
+  } else {
+    headers.set('Content-Type', 'application/json');
+    options.body = JSON.stringify(args);
+  }
+  const response = await fetchRequest(url, options);
+  const httpStatus = response.status;
+  const result = { status: response.ok ? 'http_success' : 'http_error', httpStatus };
+  if (!response.ok || !config.shareResult || !response.headers.get('content-type')?.includes('application/json') || !response.body) {
+    await response.body?.cancel();
+    return result;
+  }
+
+  // Read only a bounded JSON response. Only the explicitly supported field leaves this app.
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let body = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 8192) {
+      await reader.cancel();
+      return { ...result, resultStatus: 'too_large' };
+    }
+    body += decoder.decode(value, { stream: true });
+  }
+  try {
+    const data = JSON.parse(body + decoder.decode());
+    if (typeof data?.message === 'string') {
+      result.untrustedMessage = (secret ? data.message.split(secret).join('[omitido]') : data.message).slice(0, 600);
+    }
+  } catch {
+    result.resultStatus = 'invalid_json';
+  }
+  return result;
+}
+
+export class Agent {
+  constructor({ lookup, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
+    Object.assign(this, { lookup, secret, approve, handoff, report, execute, timeout });
+    this.active = new Map();
+    this.seen = new Set();
+    this.externalDataReceived = false;
+  }
+
+  get busy() {
+    return this.active.size > 0;
+  }
+
+  cancel(ids = this.active.keys(), reason = 'local') {
+    if (!Array.isArray(ids) && reason === 'server') return;
+    for (const id of ids) this.active.get(id)?.abort(reason);
+  }
+
+  async handle(calls, advertised) {
+    if (!Array.isArray(calls)) return [];
+    const responses = [];
+    for (const [index, call] of calls.entries()) {
+      if (typeof call?.id !== 'string' || !call.id || typeof call.name !== 'string' || this.seen.has(call.id)) continue;
+      if (this.seen.size >= 2000 || index >= 12 || this.active.size >= 12) {
+        responses.push({ id: call.id, name: call.name, response: { status: 'session_limit' } });
+        continue;
+      }
+      this.seen.add(call.id);
+      responses.push(this.run(call, advertised));
+    }
+    return (await Promise.all(responses)).filter(Boolean);
+  }
+
+  async run({ id, name, args }, advertised) {
+    const config = this.lookup(name);
+    if (!config?.enabled || advertised.get(name) !== config.revision) return { id, name, response: { status: 'not_authorized' } };
+    const input = validatedArgs(config, args);
+    if (!input) return { id, name, response: { status: 'invalid_arguments' } };
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.active.set(id, controller);
+    const start = performance.now();
+    this.report(config, { status: 'started' });
+    let response;
+    const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
+    try {
+      const operation = async () => {
+        if (config.kind === 'shortcut') {
+          return { status: this.handoff(config) ? 'user_tap_required' : 'shortcut_already_pending' };
+        }
+        if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {
+          return { status: 'declined' };
+        }
+        if (signal.aborted || this.lookup(name) !== config) return { status: 'not_authorized' };
+        return this.execute(config, input, this.secret(config), signal);
+      };
+      const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({
+        status: signal.reason === 'timeout' ? 'timeout' : 'cancelled'
+      }), { once: true }));
+      response = await Promise.race([aborted, operation()]);
+    } catch {
+      response = { status: 'network_or_cors_error' };
+    } finally {
+      clearTimeout(timer);
+      this.active.delete(id);
+    }
+    if (response.untrustedMessage) this.externalDataReceived = true;
+    this.report(config, response, Math.round(performance.now() - start));
+    if (signal.reason !== 'server') return { id, name, response };
+    return null;
+  }
+}

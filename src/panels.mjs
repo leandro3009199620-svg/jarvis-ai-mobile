@@ -1,0 +1,406 @@
+import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
+import { Memory } from './memory.mjs';
+
+export const $ = id => document.getElementById(id);
+const storage = localStorage;
+const connectors = new Memory(storage, 'jarvis-connectors', 24);
+const memories = new Memory(storage, 'jarvis-memory', 150);
+const operations = new Memory(storage, 'jarvis-operations', 80);
+const credentials = new Map();
+const configs = new Map();
+const status = new Map();
+const testing = new Map();
+const pending = new Map();
+let editingMemory;
+let editingConnector;
+let activeAgent;
+let panelReport;
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(text, action) {
+  const node = element('button', text);
+  node.type = 'button';
+  node.onclick = action;
+  return node;
+}
+
+function announce(id, operation) {
+  try {
+    operation();
+  } catch (error) {
+    $(id).textContent = error instanceof DOMException ? 'Falha no armazenamento local.' : error.message;
+  }
+}
+
+const messages = {
+  started: 'Ferramenta selecionada',
+  http_success: 'Resposta recebida',
+  http_error: 'Falha HTTP',
+  timeout: 'Tempo limite. Verifique o serviço antes de repetir.',
+  cancelled: 'Cancelada localmente',
+  declined: 'Recusada',
+  auth_required: 'Credencial da sessão necessária',
+  network_or_cors_error: 'Falha de rede ou CORS',
+  user_tap_required: 'Aguardando toque para abrir Atalhos',
+  shortcut_already_pending: 'O Atalho já aguarda toque',
+  handed_off: 'Abertura solicitada ao iOS',
+  not_authorized: 'Sem autorização',
+  invalid_arguments: 'Parâmetros inválidos'
+};
+
+function approve(config, args, signal, test = false) {
+  return new Promise(resolve => {
+    if (signal.aborted) return resolve(false);
+    const card = element('article');
+    const action = test ? 'Testar e executar' : 'Autorizar execução';
+    card.append(element('strong', action + ' · ' + config.id));
+    card.append(element('p', config.method + ' · ' + new URL(config.target).origin));
+    card.append(element('pre', JSON.stringify(args, null, 2)));
+    if (config.shareResult && !test) card.append(element('p', 'O campo message da resposta será enviado ao Gemini.'));
+    function finish(approved) {
+      signal.removeEventListener('abort', cancel);
+      card.remove();
+      resolve(approved);
+    }
+    const cancel = () => finish(false);
+    signal.addEventListener('abort', cancel, { once: true });
+    card.append(button(action, () => finish(true)), button('Cancelar', cancel));
+    $('actions').append(card);
+  });
+}
+
+function handoff(config, report, test = false) {
+  if (pending.has(config.id)) return false;
+  const card = element('article');
+  const link = element('a', 'Abrir Atalho: ' + config.target);
+  link.href = shortcutURL(config.target);
+  function remove() {
+    clearTimeout(timer);
+    pending.delete(config.id);
+    card.remove();
+  }
+  const timer = setTimeout(remove, 60000);
+  pending.set(config.id, remove);
+  link.onclick = event => {
+    if (configs.get(config.id) !== config) {
+      event.preventDefault();
+    } else {
+      report(config, { status: 'handed_off' }, undefined, test);
+    }
+    remove();
+  };
+  card.append(link, element('p', 'O iOS pode pedir confirmação. O resultado do Atalho não retorna ao JARVIS.'), button('Cancelar', remove));
+  $('actions').append(card);
+  return true;
+}
+
+function renderOperations() {
+  const view = $('operation-history');
+  view.replaceChildren();
+  for (const { date, message } of operations.list()) {
+    view.append(element('p', new Date(date).toLocaleString('pt-BR') + ' · ' + message));
+  }
+}
+
+export function sessionAgent(log, updateState) {
+  const report = (config, result, duration, test = false) => {
+    const label = config.kind === 'shortcut' ? 'ATALHOS' : 'HTTPS';
+    const message = messages[result.status] ?? 'Operação encerrada';
+    const http = result.httpStatus ? ' · HTTP ' + result.httpStatus : '';
+    const elapsed = duration === undefined ? '' : ' · ' + duration + ' ms';
+    const entry = '[' + label + '] ' + config.id + ' · ' + message + http + elapsed;
+    log(entry);
+    if (result.status !== 'started') {
+      try {
+        operations.save({ id: crypto.randomUUID(), date: new Date().toISOString(), message: entry });
+        renderOperations();
+      } catch {
+        log('[MEMÓRIA] Histórico local indisponível');
+      }
+    }
+    if (configs.get(config.id) === config) {
+      const previous = status.get(config.id);
+      const verified = config.kind === 'webhook' && config.enabled &&
+        (result.status === 'http_success' || (!test && previous?.verified && !['http_error', 'auth_required', 'network_or_cors_error', 'timeout'].includes(result.status)));
+      status.set(config.id, {
+        ...previous, verified,
+        [test ? 'test' : 'last']: new Date().toLocaleTimeString('pt-BR') + ' · ' + message + http + elapsed
+      });
+      renderConnectors(report);
+    }
+    updateState();
+  };
+  panelReport = report;
+  renderConnectors(report);
+  activeAgent = new Agent({
+    lookup: name => configs.get(name),
+    secret: config => credentials.get(config.id),
+    approve,
+    handoff: config => handoff(config, report),
+    report
+  });
+  return activeAgent;
+}
+
+export function endActions() {
+  activeAgent?.cancel();
+  for (const remove of pending.values()) remove();
+}
+
+export function toolSnapshot() {
+  const registered = [...configs.values()].filter(config => config.enabled);
+  return { functions: declarations(registered), revisions: new Map(registered.map(config => [config.id, config.revision])) };
+}
+
+function renderConnectors(report) {
+  const list = $('connector-list');
+  list.replaceChildren();
+  for (const config of configs.values()) {
+    const state = status.get(config.id);
+    const card = element('article');
+    card.append(element('strong', (config.kind === 'shortcut' ? '⌘ ' : '↗ ') + config.id));
+    card.append(element('p', config.description));
+    const connection = !config.enabled ? 'Desconectado' : state?.verified ? 'Conectado · resposta HTTPS confirmada nesta página' :
+      config.kind === 'shortcut' ? 'Habilitado · depende do iOS' : 'Habilitado · conectividade pendente';
+    card.append(element('p', connection + ' · ' + (config.kind === 'shortcut' ? 'Permissão: toque no link e autorização do iOS.' :
+      'Permissão: acesso HTTPS' + (config.authHeader ? ' com credencial da sessão.' : '.'))));
+    if (state?.test) card.append(element('p', 'Teste · ' + state.test));
+    if (state?.last) card.append(element('p', 'Última operação · ' + state.last));
+    const controls = element('div');
+    controls.className = 'panel-controls';
+    controls.append(button('Editar', () => editConnector(config)));
+    controls.append(button(config.enabled ? 'Desconectar' : 'Habilitar', () => announce('connector-status', () => {
+      const secret = credentials.get(config.id);
+      replaceConnector({ ...config, enabled: !config.enabled }, report);
+      if (!config.enabled && secret) credentials.set(config.id, secret);
+    })));
+    controls.append(button('Testar', () => void testConnector(config, report)));
+    controls.append(button('Excluir', () => announce('connector-status', () => {
+      if (!window.confirm('Excluir este conector?')) return;
+      connectors.remove(config.id);
+      configs.delete(config.id);
+      invalidate(config.id);
+      if (editingConnector === config.id) resetConnectorForm();
+      renderConnectors(report);
+    })));
+    card.append(controls);
+    list.append(card);
+  }
+}
+
+async function testConnector(config, report) {
+  if (!config.enabled || configs.get(config.id) !== config || testing.has(config.id)) return;
+  if (config.kind === 'shortcut') {
+    if (handoff(config, report, true)) report(config, { status: 'user_tap_required' }, undefined, true);
+    return;
+  }
+  const args = Object.fromEntries(config.parameters.map(name => [name, '']));
+  for (const name of config.parameters) {
+    const value = window.prompt('Valor de teste para ' + name, '');
+    if (value === null || value.length > 500) return;
+    args[name] = value;
+  }
+  const controller = new AbortController();
+  testing.set(config.id, controller);
+  const timer = setTimeout(() => controller.abort('timeout'), 20000);
+  const start = performance.now();
+  let result;
+  try {
+    if (!await approve(config, args, controller.signal, true)) {
+      result = { status: 'declined' };
+    } else if (!controller.signal.aborted && configs.get(config.id) === config) {
+      report(config, { status: 'started' }, undefined, true);
+      result = await executeWebhook({ ...config, shareResult: false }, args, credentials.get(config.id), controller.signal);
+    }
+  } catch {
+    result = { status: 'network_or_cors_error' };
+  } finally {
+    clearTimeout(timer);
+    if (testing.get(config.id) === controller) testing.delete(config.id);
+  }
+  if (controller.signal.aborted) result = { status: controller.signal.reason === 'timeout' ? 'timeout' : 'cancelled' };
+  if (result) report(config, result, Math.round(performance.now() - start), true);
+}
+
+function invalidate(id) {
+  credentials.delete(id);
+  status.delete(id);
+  testing.get(id)?.abort();
+  testing.delete(id);
+  pending.get(id)?.();
+  // Cancels outstanding approvals and requests before a revoked configuration can be reused.
+  activeAgent?.cancel();
+}
+
+function replaceConnector(config, report) {
+  if (!configs.has(config.id) && configs.size >= 24) throw new Error('Limite de 24 conectores.');
+  config = { ...validateConnector(config), revision: crypto.randomUUID() };
+  connectors.save(config);
+  configs.set(config.id, config);
+  invalidate(config.id);
+  renderConnectors(report);
+  $('connector-status').textContent = 'Salvo. Reinicie a conversa para atualizar as ferramentas do Gemini.';
+}
+
+function editConnector(config) {
+  const form = $('connector-form');
+  editingConnector = config.id;
+  $('connector-editor').open = true;
+  form.elements.namedItem('toolId').value = config.id;
+  form.elements.namedItem('toolId').readOnly = true;
+  for (const name of ['kind', 'description', 'target', 'method', 'authHeader']) {
+    form.elements.namedItem(name).value = config[name] || (name === 'method' ? 'GET' : '');
+  }
+  form.elements.namedItem('parameters').value = config.parameters?.join(', ') ?? '';
+  form.elements.namedItem('confirm').checked = config.confirm;
+  form.elements.namedItem('shareResult').checked = config.shareResult;
+  form.elements.namedItem('secret').value = '';
+  form.elements.namedItem('kind').dispatchEvent(new Event('change'));
+  form.elements.namedItem('description').focus();
+}
+
+function resetConnectorForm() {
+  const form = $('connector-form');
+  form.reset();
+  form.elements.namedItem('toolId').readOnly = false;
+  editingConnector = undefined;
+  form.elements.namedItem('kind').dispatchEvent(new Event('change'));
+}
+
+function looksSensitive(text) {
+  return /bearer\s|token|senha|password|api.?key|AIza[\w-]{20,}|-----BEGIN |https?:\/\/\S*\?/i.test(text);
+}
+
+export function recordTranscript(who, text, secrets = []) {
+  if (!$('retain-history').checked) return;
+  announce('memory-status', () => {
+    for (const secret of [...secrets, ...credentials.values()]) {
+      if (secret) text = text.split(secret).join('[omitido]');
+    }
+    // Never persist recognizable credentials pasted or dictated into a conversation.
+    if (looksSensitive(text)) return;
+    memories.save({ id: crypto.randomUUID(), category: 'Conversa', title: who, text: text.slice(0, 2000), date: new Date().toISOString() });
+    renderMemories();
+  });
+}
+
+function renderMemories() {
+  const query = $('memory-search').value.toLocaleLowerCase('pt-BR');
+  const list = $('memory-list');
+  const records = memories.list();
+  list.replaceChildren();
+  for (const record of records.filter(entry => [entry.category, entry.title, entry.text].join(' ').toLocaleLowerCase('pt-BR').includes(query))) {
+    const card = element('article');
+    card.append(element('strong', record.category + ' · ' + record.title));
+    card.append(element('p', record.text));
+    card.append(button('Editar', () => {
+      const form = $('memory-form');
+      editingMemory = record.id;
+      for (const name of ['category', 'title', 'text']) form.elements.namedItem(name).value = record[name];
+      form.elements.namedItem('title').focus();
+    }), button('Excluir', () => announce('memory-status', () => {
+      memories.remove(record.id);
+      if (editingMemory === record.id) resetMemoryForm();
+      renderMemories();
+    })), button('Usar na conversa', () => {
+      $('msg').value = 'Use esta memória local como contexto: ' + record.title + ' — ' + record.text;
+      $('msg').focus();
+    }));
+    list.append(card);
+  }
+}
+
+function resetMemoryForm() {
+  editingMemory = undefined;
+  $('memory-form').reset();
+}
+
+export function initPanels(log, updateState) {
+  announce('connector-status', () => {
+    for (const config of connectors.list()) configs.set(config.id, validateConnector(config));
+  });
+  sessionAgent(log, updateState);
+  try {
+    renderOperations();
+  } catch {
+    log('[MEMÓRIA] Histórico local indisponível');
+  }
+  $('operation-clear').onclick = () => {
+    if (!window.confirm('Apagar o histórico de ferramentas?')) return;
+    try {
+      operations.clear();
+      renderOperations();
+    } catch {
+      log('[MEMÓRIA] Não foi possível apagar o histórico');
+    }
+  };
+  const form = $('connector-form');
+  const kind = form.elements.namedItem('kind');
+  kind.onchange = () => { $('http-fields').hidden = kind.value !== 'webhook'; };
+  kind.onchange();
+  $('connector-reset').onclick = resetConnectorForm;
+  form.onsubmit = event => {
+    event.preventDefault();
+    announce('connector-status', () => {
+      const data = new FormData(form);
+      const id = data.get('toolId').trim();
+      if (!editingConnector && configs.has(id)) throw new Error('Este identificador já está cadastrado.');
+      const value = data.get('secret').trim();
+      const authHeader = data.get('authHeader').trim();
+      if (kind.value === 'webhook' && value && !authHeader) throw new Error('Informe o cabeçalho da credencial.');
+      const config = {
+        id, kind: kind.value, description: data.get('description').trim(), target: data.get('target').trim(),
+        enabled: configs.get(id)?.enabled ?? false,
+        ...(kind.value === 'webhook' ? {
+          method: data.get('method'), authHeader,
+          parameters: data.get('parameters').split(',').map(name => name.trim()).filter(Boolean),
+          confirm: data.has('confirm'), shareResult: data.has('shareResult')
+        } : {})
+      };
+      // Use the same report callback for manual testing and session operations.
+      replaceConnector(config, panelReport);
+      if (kind.value === 'webhook' && value) credentials.set(id, value);
+      resetConnectorForm();
+    });
+  };
+
+  $('memory-search').oninput = () => announce('memory-status', renderMemories);
+  $('memory-reset').onclick = resetMemoryForm;
+  $('memory-form').onsubmit = event => {
+    event.preventDefault();
+    announce('memory-status', () => {
+      const data = new FormData(event.target);
+      const record = Object.fromEntries(data);
+      if (!record.title.trim() || !record.text.trim()) throw new Error('Preencha o título e o conteúdo.');
+      const content = record.title + ' ' + record.text;
+      const secrets = [$('key').value.trim(), ...credentials.values()];
+      if (looksSensitive(content) || secrets.some(secret => secret && content.includes(secret))) {
+        throw new Error('Remova possíveis credenciais ou URLs com parâmetros antes de salvar.');
+      }
+      memories.save({ ...record, id: editingMemory ?? crypto.randomUUID(), date: new Date().toISOString() });
+      resetMemoryForm();
+      renderMemories();
+    });
+  };
+  $('memory-clear').onclick = () => announce('memory-status', () => {
+    if (window.confirm('Excluir todas as memórias e conversas guardadas?')) {
+      memories.clear();
+      resetMemoryForm();
+      renderMemories();
+    }
+  });
+  $('memory-export').onclick = () => announce('memory-status', () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(memories.list(), null, 2)], { type: 'application/json' }));
+    const link = element('a');
+    link.href = url;
+    link.download = 'jarvis-memoria.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  announce('memory-status', renderMemories);
+}

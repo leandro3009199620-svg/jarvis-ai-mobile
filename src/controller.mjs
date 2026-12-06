@@ -7,7 +7,7 @@ export const receiptLifetime = 5 * 60 * 1000;
 export const commands = Object.freeze(Object.fromEntries([
   ['safari', '◈', 'Safari', 'Abra o Safari sem destino.', 'Abrir App → Safari.'],
   ['web_search', '⌕', 'Pesquisa na web', 'Pesquise no Google e mostre a resposta dentro do JARVIS. valor = termos da pesquisa, sem URL.', 'Pesquisa dentro da Mesa de pesquisa. O Google pode consumir cota ou gerar cobrança.', 'query', true],
-  ['web_open', '↗', 'Abrir página HTTPS', 'Abra o endereço web HTTPS solicitado pelo usuário. valor = URL completa. Peça o endereço se não souber.', 'Mostra o endereço HTTPS antes de abrir, sem configuração adicional no Atalhos.', 'url', true],
+  ['web_open', '↗', 'Mostrar página HTTPS', 'Consulte o endereço HTTPS e mostre o conteúdo dentro do JARVIS. valor = URL completa. Peça o endereço se não souber.', 'Abre a leitura na Mesa de pesquisa. O link da fonte fica disponível para abertura manual.', 'url', true],
   ['whatsapp_chat', '◉', 'WhatsApp · conversa direta', 'Prepare uma conversa no WhatsApp. valor = número internacional com + e DDI. Peça o número se não souber. Não envia mensagem.', 'Abre o link oficial do WhatsApp, sem Atalho.', 'phone', true],
   ['spotify_link', '♫', 'Spotify · link direto', 'Abra o Spotify por seu link oficial.', 'Abre open.spotify.com, com alternativa web.', undefined, true],
   ['music_link', '♪', 'Apple Music · link direto', 'Abra o Apple Music por seu link oficial.', 'Abre music.apple.com, com alternativa web.', undefined, true],
@@ -103,7 +103,6 @@ const directLinks = new Map([
 export function browserTarget(input) {
   const appLink = directLinks.get(input.comando);
   if (appLink) return appLink(input.valor);
-  if (input.comando === 'web_open') return webAddress(input.valor);
   return null;
 }
 

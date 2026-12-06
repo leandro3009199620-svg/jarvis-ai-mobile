@@ -116,10 +116,6 @@ export function pageFromMessage(message, { force = false } = {}) {
   }
   if (!links.length) return force ? { error: 'Cole um endereço público HTTPS no campo da conversa.' } : null;
   const first = links[0];
-  const instruction = message.slice(0, first.index).trim();
-  const request = instruction + ' ' + message.slice(first.index + first[0].length);
-  if (!force && /^(?:jarvis[,\s]+)?(?:abra|abrir|acesse|navegue|mostre o link)\b/i.test(instruction) &&
-      !/\b(leia|ler|resuma|resumir|informa|diga|explique|analise|o que|e me|quais)\b|\?/.test(request.toLowerCase())) return null;
   if (links.length > 1) return { error: 'Envie um endereço por vez para ler a página.' };
   const raw = first[0].replace(/[.,;!?)\]}]+$/, '');
   const url = /^www\./i.test(raw) ? 'https://' + raw : raw;

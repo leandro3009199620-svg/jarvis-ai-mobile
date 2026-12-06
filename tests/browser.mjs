@@ -153,7 +153,7 @@ try {
   await evaluate(`
     document.querySelector('#controller-enabled').click();
     const commands = [...document.querySelectorAll('#controller-commands label')];
-    for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web|Spotify · link direto/.test(label.textContent))) label.querySelector('input').click();
+    for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web|Mostrar página HTTPS|Spotify · link direto/.test(label.textContent))) label.querySelector('input').click();
   `);
   await until(() => evaluate("!document.querySelector('#credential-save').disabled"));
   await evaluate(`
@@ -170,7 +170,7 @@ try {
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
   assert.equal(await evaluate("new URL(window.socketURL).searchParams.get('key')"), 'test-gemini-value');
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'read_public_page', 'search_public_web', 'device_status', 'select_local_file']);
-  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
+  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'web_open', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
   const metadata = {
@@ -349,6 +349,15 @@ try {
   assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Consulta concluída');
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'web_researched');
   assert.equal(await evaluate("Object.hasOwn(framesSent.at(-1).toolResponse.functionResponses[0].response, 'grounding')"), false);
+
+  await call('site-1', 'jarvis_controller', { comando: 'web_open', valor: 'https://google.com/' });
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Ler página agora'"));
+  assert.equal(await evaluate("document.querySelector('#actions a')"), null);
+  assert.match(await evaluate("document.querySelector('#actions').textContent"), /https:\/\/www\.google\.com\//);
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'site-1'"));
+  assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Consulta concluída');
+  assert.equal(await evaluate("document.querySelector('#research-sources a').textContent"), 'www.google.com');
 
   await call('app-1', 'jarvis_controller', { comando: 'spotify_link' });
   await until(() => evaluate("document.querySelector('#actions a')?.href === 'https://open.spotify.com/'"));

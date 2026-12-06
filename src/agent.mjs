@@ -1,4 +1,4 @@
-import { googleQuery, pageArguments, searchArguments, searchTool } from './page-reader.mjs';
+import { googleQuery, pageArguments, pageFromMessage, pageReaderTool, searchArguments, searchTool } from './page-reader.mjs';
 import { commandTool, controllerArgs, webAddress } from './controller.mjs';
 
 const validName = /^[a-z][a-z0-9_]{0,39}$/;
@@ -153,8 +153,10 @@ export class Agent {
     let input = validatedArgs(config, args);
     const legacySearch = config.kind === 'controller' && input &&
       (input.comando === 'web_search' ? input.valor : input.comando === 'web_open' ? googleQuery(input.valor) : null);
+    const legacyPage = config.kind === 'controller' && input?.comando === 'web_open' && !legacySearch;
     if (legacySearch) input = searchArguments({ query: legacySearch });
-    const operationConfig = legacySearch ? searchTool : config;
+    if (legacyPage) input = pageFromMessage(input.valor, { force: true })?.args;
+    const operationConfig = legacySearch ? searchTool : legacyPage ? pageReaderTool : config;
     if (!input) return { id, name, response: { status: 'invalid_arguments' } };
     const controller = new AbortController();
     const { signal } = controller;
@@ -167,14 +169,14 @@ export class Agent {
       const operation = async () => {
         if (operationConfig.kind === 'web_research') return this.searchWeb(input, signal);
         if (config.kind === 'device_status') return this.inspect();
-        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera' || config.kind === 'local_file') {
+        if (['shortcut', 'controller', 'app_link', 'local_camera', 'local_file'].includes(operationConfig.kind)) {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
-        if ((config.kind === 'page_reader' || this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {
+        if ((operationConfig.kind === 'page_reader' || this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(operationConfig, input, signal)) {
           return { status: 'declined' };
         }
         if (signal.aborted || this.lookup(name) !== config) return { status: 'not_authorized' };
-        if (config.kind === 'page_reader') return this.readPage(input, signal);
+        if (operationConfig.kind === 'page_reader') return this.readPage(input, signal);
         return this.execute(config, input, this.secret(config), signal);
       };
       const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({

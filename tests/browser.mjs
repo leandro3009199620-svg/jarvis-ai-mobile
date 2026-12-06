@@ -155,7 +155,8 @@ try {
     versao: 1, comando: 'flashlight', valor: 'on'
   });
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'user_tap_required');
-  await evaluate("document.querySelector('#actions button').click()");
+  await evaluate("live.receive({ toolCallCancellation: { ids: ['ios-1'] } })");
+  await until(() => evaluate("document.querySelector('#actions a') === null"));
   await call('ios-2', 'jarvis_controller', { comando: 'bluetooth', valor: 'off' });
   await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'ios-2'"));
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'invalid_arguments');

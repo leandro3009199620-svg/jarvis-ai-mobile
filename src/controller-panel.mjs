@@ -35,7 +35,7 @@ export function prepareController(input, isAuthorized, onHandoff, callId) {
   function remove() {
     clearTimeout(timer);
     card.remove();
-    pendingHandoff = undefined;
+    if (pendingHandoff?.remove === remove) pendingHandoff = undefined;
   }
 
   const timer = setTimeout(remove, 60000);

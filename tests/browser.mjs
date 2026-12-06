@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer as createHTTP } from 'node:http';
+import { createServer as createHTTPS } from 'node:https';
+import { tmpdir } from 'node:os';
+import { resolve, extname } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const root = new URL('../', import.meta.url);
+const temp = await mkdtemp(resolve(tmpdir(), 'jarvis-browser-'));
+const mime = { '.html': 'text/html', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json' };
+const route = '/jarvis-ai-mobile/';
+const site = createHTTP(async (request, response) => {
+  const path = new URL(request.url, 'http://localhost').pathname;
+  const file = path === route ? 'index.html' : path.slice(route.length);
+  if (!path.startsWith(route)) return response.writeHead(404).end();
+  try {
+    const body = await readFile(new URL(file, root));
+    response.writeHead(200, { 'Content-Type': mime[extname(file)] }).end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+let browser, api, socket;
+async function listen(server) {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return server.address().port;
+}
+
+async function until(operation) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const result = await operation();
+    if (result) return result;
+    await delay(100);
+  }
+  throw new Error('Timed out waiting for browser state');
+}
+
+try {
+  const origin = 'http://127.0.0.1:' + await listen(site);
+  const key = resolve(temp, 'key.pem');
+  const cert = resolve(temp, 'cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const requests = [];
+  api = createHTTPS({ key: await readFile(key), cert: await readFile(cert) }, async (request, response) => {
+    response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Webhook-Auth');
+    if (request.method === 'OPTIONS') return response.writeHead(204).end();
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    requests.push({ method: request.method, auth: request.headers['x-webhook-auth'], body: JSON.parse(body) });
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Automação concluída', other: 'private' }));
+  });
+  const target = 'https://127.0.0.1:' + await listen(api) + '/hook';
+  browser = spawn(process.env.CHROMIUM || 'chromium', [
+    '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server',
+    '--ignore-certificate-errors', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+    '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', '--user-data-dir=' + temp, 'about:blank'
+  ], { stdio: 'ignore' });
+  const port = await until(async () => (await readFile(resolve(temp, 'DevToolsActivePort'), 'utf8').catch(() => '')).split('\n')[0]);
+  const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  socket = new WebSocket(pages[0].webSocketDebuggerUrl);
+  await once(socket, 'open');
+  const calls = new Map();
+  let id = 0;
+  socket.addEventListener('message', event => {
+    const message = JSON.parse(event.data);
+    calls.get(message.id)?.(message);
+    calls.delete(message.id);
+  });
+  function cdp(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const requestId = ++id;
+      calls.set(requestId, result => result.error ? reject(new Error(result.error.message)) : resolve(result.result));
+      socket.send(JSON.stringify({ id: requestId, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || expression);
+    return result.result.value;
+  }
+
+  await cdp('Page.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.framesSent = [];
+    window.WebSocket = class {
+      static OPEN = 1;
+      readyState = 1;
+      bufferedAmount = 0;
+      constructor() {
+        window.live = this;
+        setTimeout(() => this.onopen(), 0);
+      }
+      send(raw) {
+        const message = JSON.parse(raw);
+        if (message.realtimeInput?.audio) return;
+        framesSent.push(message);
+        if (message.setup) queueMicrotask(() => this.receive({ setupComplete: {} }));
+      }
+      receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
+      close() { this.readyState = 3; }
+    };
+  ` });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 440, height: 956, deviceScaleFactor: 2, mobile: true });
+  await cdp('Page.navigate', { url: origin + route });
+  await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')"));
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  const configure = values => evaluate(`(() => {
+    const form = document.querySelector('#connector-form');
+    for (const [name, value] of Object.entries(${JSON.stringify(values)})) {
+      const input = form.elements.namedItem(name);
+      if (input.type === 'checkbox') input.checked = value;
+      else input.value = value;
+    }
+    form.requestSubmit();
+    document.querySelector('#connector-list article:last-child .panel-controls button:nth-child(2)').click();
+  })()`);
+  await configure({ kind: 'shortcut', toolId: 'agenda', description: 'Abrir agenda', target: 'Minha Agenda' });
+  await configure({
+    kind: 'webhook', toolId: 'webhook', description: 'Executar automação', target, method: 'POST',
+    authHeader: 'X-Webhook-Auth', secret: 'test-header-value', parameters: 'dia', shareResult: true
+  });
+  await evaluate(`
+    document.querySelector('#key').value = 'test-gemini-value';
+    document.querySelector('#start').click();
+  `);
+  await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook']);
+
+  const call = (id, name, args) => evaluate(`live.receive({ toolCall: { functionCalls: [${JSON.stringify({ id, name, args })}] } })`);
+  await call('request-1', 'webhook', { dia: 'hoje' });
+  await until(() => evaluate("document.querySelector('#actions button') !== null"));
+  assert.equal(requests.length, 0);
+  assert.equal(await evaluate("document.querySelector('#status').textContent"), 'EXECUTANDO');
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate('framesSent.some(frame => frame.toolResponse)'));
+  assert.deepEqual(requests, [{ method: 'POST', auth: 'test-header-value', body: { dia: 'hoje' } }]);
+  assert.deepEqual(await evaluate('framesSent.find(frame => frame.toolResponse).toolResponse.functionResponses[0]'), {
+    id: 'request-1', name: 'webhook', response: { status: 'http_success', httpStatus: 200, untrustedMessage: 'Automação concluída' }
+  });
+  await call('request-2', 'agenda', {});
+  await until(() => evaluate("document.querySelector('#actions a') !== null"));
+  assert.equal(await evaluate("document.querySelector('#actions a').href"), 'shortcuts://run-shortcut?name=Minha%20Agenda');
+  assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'user_tap_required');
+  assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('HTTP 200')"), true);
+  assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('test-header-value')"), false);
+  assert.equal(await evaluate("JSON.stringify(localStorage).includes('test-header-value')"), false);
+
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: 2, mobile: true });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  await evaluate(`
+    document.querySelector('#stop').click();
+    const form = document.querySelector('#memory-form');
+    form.elements.namedItem('title').value = 'Minha preferência';
+    form.elements.namedItem('text').value = '<b>Português</b>';
+    form.requestSubmit();
+  `);
+  await until(() => evaluate('Boolean(navigator.serviceWorker.controller)'));
+  await cdp('Network.enable');
+  await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await cdp('Page.reload');
+  await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
+  assert.equal(await evaluate("document.querySelector('#memory-list article p').textContent"), '<b>Português</b>');
+  assert.equal(await evaluate("document.querySelector('#memory-list article p b')"), null);
+  assert.equal(await evaluate("document.querySelector('#connector-list').textContent.includes('Conectado')"), false);
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, confirmation, Shortcuts handoff, XSS-safe memory, offline reload');
+} finally {
+  socket?.close();
+  if (browser && browser.exitCode === null) {
+    browser.kill();
+    await once(browser, 'exit');
+  }
+  api?.close();
+  site.close();
+  await rm(temp, { recursive: true, force: true, maxRetries: 3 });
+}

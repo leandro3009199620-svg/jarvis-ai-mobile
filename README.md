@@ -1,1 +1,46 @@
-# jarvis-ai-mobile
+# JARVIS Mobile 1.1 · Connected Agent Edition
+
+PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. A versão 1.1 acrescenta ferramentas autorizadas de Atalhos do iPhone e n8n/API HTTPS, terminal de atividades e memória local.
+
+## Instalar ou atualizar pelo iPhone
+
+1. Após a publicação da versão, abra o [JARVIS Mobile](https://leandro3009199620-svg.github.io/jarvis-ai-mobile/) no Safari. Toque em **Compartilhar → Adicionar à Tela de Início**. Para atualizar uma instalação anterior, encerre a sessão, feche a PWA e outras abas do JARVIS, depois reabra com internet.
+2. Em **Conexão Gemini · Charon**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Mantenha `gemini-4-live` e permita o microfone.
+3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
+
+O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
+
+## Atalhos do iPhone
+
+1. Abra **Atalhos → +** e crie um atalho com nome distinto, por exemplo **Minha agenda**. Adicione **Abrir App** e selecione Calendário. Execute uma vez no app Atalhos para conceder as permissões solicitadas.
+2. Na PWA, escolha **Atalhos do iPhone**, informe o identificador `abrir_agenda`, descreva o que ele faz e use **Minha agenda** como nome exato do Atalho. Salve, habilite e escolha **Testar** para gerar o link.
+3. Inicie uma conversa e diga “JARVIS, abra minha agenda”. Toque em **Abrir Atalho** dentro de um minuto e aceite o aviso do iOS, se exibido. O terminal registra a solicitação de abertura. O link oficial não fornece à PWA um resultado nem a confirmação do término.
+
+Para WhatsApp ou Spotify, use **Abrir App**. Para chegar em casa, configure um Atalho com a ação de itinerário do Mapas e o destino no próprio Atalho. Para ler compromissos, monte no Atalhos uma busca no Calendário seguida de uma ação de exibir ou falar os resultados. O resultado permanece no iOS. [Documentação da Apple](https://support.apple.com/guide/shortcuts/run-a-shortcut-from-a-url-apd624386f42/ios)
+
+## n8n e APIs HTTPS
+
+1. Configure um fluxo de diagnóstico com **Webhook → Respond to Webhook** e resposta JSON `{"message":"Fluxo disponível"}`. Ative o fluxo e copie a URL de produção. Use um caminho que não contenha uma credencial. Para proteger o webhook, habilite **Header Auth** e configure, por exemplo, `X-Webhook-Auth`.
+2. Permita no servidor a origem exata da PWA, `https://leandro3009199620-svg.github.io`. Para `POST` JSON, métodos de escrita ou autenticação por cabeçalho, confirme que o servidor ou proxy responde ao preflight `OPTIONS` com a origem, os métodos autorizados e os cabeçalhos utilizados, incluindo `Content-Type` e o cabeçalho de autenticação. Configure CORS também nas respostas de erro. Um proxy HTTPS próprio pode atender ao preflight caso a configuração do n8n não o faça.
+3. Cadastre **n8n / API HTTPS** com URL, método, descrição e nomes dos campos obrigatórios de texto, separados por vírgula. O conector envia campos via query string em GET e JSON nos demais métodos. Informe nome e valor do cabeçalho de autenticação, quando necessário. Para Authorization, inclua o esquema no valor, como `Bearer …`.
+4. Habilite e toque em **Testar**. O teste executa a operação após confirmação, então comece por um fluxo de diagnóstico. O status **Conectado** só aparece após resposta HTTP 2xx nesta página. Para disponibilizar a ferramenta ao Gemini, inicie uma nova conversa depois de habilitá-la.
+5. Peça ao JARVIS para executar a automação. A solicitação de escrita sempre exige toque na PWA. Por padrão, o Gemini recebe status e código HTTP. Permita compartilhar `message` se quiser que ele verbalize o resultado. Essa configuração exige confirmação para cada envio. Produza `message` no fim do fluxo e devolva um status HTTP adequado para falhas de negócio.
+
+Como alternativa de leitura, cadastre um GET sem cabeçalho e sem campos para a API pública deste próprio repositório em `https://api.github.com/repos/leandro3009199620-svg/jarvis-ai-mobile`. Use uma descrição como “Verificar se a API pública do repositório responde”. O resultado para o modelo é o status HTTP. [Webhook no n8n](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) · [Respond to Webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.respondtowebhook/)
+
+## Memória e permissões
+
+Em **Memória local**, adicione preferências, dispositivos, tarefas e outras informações, pesquise, edite, exporte em JSON ou exclua registros. Habilite a gravação de transcrições somente quando quiser guardá-las nesta página. Use **Usar na conversa**, revise o texto e toque em **Enviar** para compartilhar uma memória com o Gemini. As configurações dos conectores têm armazenamento separado. O terminal guarda até 80 resultados operacionais locais com horário e status. Use **Histórico de ferramentas → Limpar histórico** para removê-los.
+
+A memória fica no armazenamento do navegador, sem criptografia adicional ou sincronização. Credenciais dos formulários não entram no armazenamento. Evite digitar ou ditar segredos na conversa e nas memórias. Desconectar um conector revoga a ferramenta na sessão atual. O cancelamento local de uma chamada já enviada não desfaz o que o servidor recebeu. Confirme o estado no serviço antes de tentar de novo.
+
+## Desenvolvimento
+
+Sem compilação e sem dependências de produção. O GitHub Pages continua entregando a raiz do repositório. Atualize a versão do cache em `sw.js` ao lançar mudanças no shell. O novo Service Worker aguarda o fechamento dos clientes da versão anterior e remove caches antigos do JARVIS ao assumir.
+
+```sh
+node --test tests/components.test.mjs
+node tests/browser.mjs
+```
+
+O teste de navegador exige Node moderno, Chromium e OpenSSL. Usa um endpoint HTTPS real local com CORS e uma sessão Gemini simulada exclusivamente no teste. A verificação em Safari/iPhone com credencial própria e a execução em um n8n de produção são manuais. [Auditoria e limites das integrações](docs/architecture.md)

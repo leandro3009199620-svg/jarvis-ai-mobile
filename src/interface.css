@@ -1,0 +1,44 @@
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 32%,#102b43,#030913 65%);color:#c9edff;font:15px system-ui;min-height:100dvh;padding: max(22px,env(safe-area-inset-top)) 18px max(22px,env(safe-area-inset-bottom))}
+main{max-width:680px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;letter-spacing:3px;color:#72dcff}
+small{color:#8daec3;letter-spacing:1px}
+canvas{width:100%;aspect-ratio:1;display:block;max-height:420px}
+h2{font-size:13px;letter-spacing:3px;text-align:center;color:#69dfff}
+section{border:1px solid #21516b;background:#071523b0;border-radius:14px;padding:14px;margin:12px 0}
+label{display:block;font-size:12px;color:#8db6cc;margin:10px 0 5px}
+input,button{font:inherit;border:1px solid #286582;border-radius:9px;padding:12px;color:#e2f5ff;background:#091b2b;width:100%;font-size:16px}
+button{background:#103f58;font-weight:600;cursor:pointer}
+button:disabled{opacity:.4}
+button.alt{background:transparent}
+ .row{display:flex;gap:8px;margin-top:10px}
+.row>*{flex:1;min-width:0}
+#logs{height:110px;overflow:auto;font:11px ui-monospace,monospace;line-height:1.7;color:#85d8f3;white-space:pre-wrap;overflow-wrap:anywhere}
+#dialog{max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+p{font-size:12px;color:#a3b9c8;line-height:1.5}
+summary{cursor:pointer;color:#7edbff}
+ @media(min-width:850px){main{max-width:950px}
+.layout{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;align-items:center}
+}
+
+
+[hidden]{display:none!important}
+textarea,select{font:inherit;font-size:16px;width:100%;color:#e2f5ff;background:#091b2b;border:1px solid #286582;border-radius:9px;padding:10px}
+
+input[type=checkbox]{width:auto;margin-right:.4rem}
+article{border-block-start:1px solid #21516b;padding:12px 0;overflow-wrap:anywhere}
+
+article button,.panel-controls button{width:auto;margin:4px 8px 4px 0;padding:9px}
+article pre{white-space:pre-wrap}
+
+a{color:#72dcff}
+#actions:empty{display:none}
+#actions{border-color:#69dfff}
+#memory-list,#connector-list{max-height:30rem;overflow:auto}
+
+canvas{height:auto;max-height:none;max-width:min(420px, 58dvh);margin:auto}
+
+@media(orientation:landscape) and (min-width:650px){.layout{display:grid;grid-template-columns:1fr 1.35fr;gap:16px;align-items:center}
+}
+
+#operation-history{max-height:12rem;overflow:auto}

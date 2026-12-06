@@ -25,7 +25,7 @@ export function prepareController(input, isAuthorized, onHandoff, callId) {
   const command = commands[input.comando];
   const card = element('article', '');
   const web = browserTarget(input);
-  const link = element('a', (command.sensitive ? 'Confirmar e abrir' : 'Abrir JARVIS Controller') + ' · ' + command.label);
+  const link = element('a', (command.sensitive ? 'Confirmar e abrir' : (web ? 'Abrir link' : 'Abrir JARVIS Controller')) + ' · ' + command.label);
   const receipt = command.id === 'battery' ? crypto.randomUUID() : null;
   link.href = web || controllerURL(input, receipt, location.href);
   if (web) {
@@ -36,6 +36,8 @@ export function prepareController(input, isAuthorized, onHandoff, callId) {
   if (details.length) card.append(element('pre', details.join('\n')));
   const cancel = element('button', 'Cancelar');
   cancel.type = 'button';
+
+  if (web) card.append(element('p', new URL(web).hostname));
 
   function remove() {
     clearTimeout(timer);
@@ -67,7 +69,7 @@ export function prepareController(input, isAuthorized, onHandoff, callId) {
     setTimeout(remove, 0);
   };
   card.append(link, element('p', web
-    ? 'O endereço abre no navegador após a confirmação.'
+    ? 'Após a confirmação, o iOS pode abrir o app ou a página web.'
     : receipt
     ? 'O Atalhos pode abrir o Safari para devolver a porcentagem de bateria.'
     : 'A abertura depende do iOS. O resultado desta ação fica no Atalhos.'), cancel);

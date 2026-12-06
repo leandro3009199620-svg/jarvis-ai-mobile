@@ -8,6 +8,11 @@ export const commands = Object.freeze(Object.fromEntries([
   ['safari', '◈', 'Safari', 'Abra o Safari sem destino.', 'Abrir App → Safari.'],
   ['web_search', '⌕', 'Pesquisa na web', 'Abra uma busca no navegador. valor = os termos exatos da pesquisa, sem URL.', 'Mostra os termos e prepara uma busca no Google, sem configuração adicional no Atalhos.', 'query', true],
   ['web_open', '↗', 'Abrir página HTTPS', 'Abra o endereço web HTTPS solicitado pelo usuário. valor = URL completa. Peça o endereço se não souber.', 'Mostra o endereço HTTPS antes de abrir, sem configuração adicional no Atalhos.', 'url', true],
+  ['whatsapp_chat', '◉', 'WhatsApp · conversa direta', 'Prepare uma conversa no WhatsApp. valor = número internacional com + e DDI. Peça o número se não souber. Não envia mensagem.', 'Abre o link oficial do WhatsApp, sem Atalho.', 'phone', true],
+  ['spotify_link', '♫', 'Spotify · link direto', 'Abra o Spotify por seu link oficial.', 'Abre open.spotify.com, com alternativa web.', undefined, true],
+  ['music_link', '♪', 'Apple Music · link direto', 'Abra o Apple Music por seu link oficial.', 'Abre music.apple.com, com alternativa web.', undefined, true],
+  ['apple_maps_link', '⌖', 'Apple Maps · link direto', 'Prepare uma rota no Apple Maps. valor = destino.', 'Abre a rota por um link oficial do Apple Maps.', 'destination', true],
+  ['google_maps_link', '⌖', 'Google Maps · link direto', 'Prepare uma rota no Google Maps. valor = destino.', 'Abre a rota por um link oficial do Google Maps.', 'destination', true],
   ['whatsapp', '◉', 'WhatsApp', 'Abra o WhatsApp. Para mensagens, use o comando específico do app Mensagens.', 'Abra App → WhatsApp.'],
   ['spotify', '♫', 'Spotify', 'Abra o Spotify.', 'Abra App → Spotify.'],
   ['apple_music', '♪', 'Apple Music', 'Abra o app Música.', 'Abra App → Música.'],
@@ -75,8 +80,8 @@ export function controllerArgs(config, args) {
   return { comando: command.id, ...(acceptsValue ? { valor: value } : {}), ...(acceptsText ? { texto: text } : {}) };
 }
 
-function webAddress(value) {
-  if (value.length > 1024 || !/^https:\/\//i.test(value) || /[\s\u0000-\u001f\u007f\\]/.test(value)) return null;
+export function webAddress(value) {
+  if (typeof value !== 'string' || value.length > 1024 || !/^https:\/\//i.test(value) || /[\s\u0000-\u001f\u007f\\]/.test(value)) return null;
   try {
     const url = new URL(value);
     if (url.username || url.password || url.port || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/i.test(url.hostname) ||
@@ -87,7 +92,17 @@ function webAddress(value) {
   }
 }
 
+const directLinks = new Map([
+  ['whatsapp_chat', digits => 'https://wa.me/' + digits.slice(1)],
+  ['spotify_link', () => 'https://open.spotify.com/'],
+  ['music_link', () => 'https://music.apple.com/'],
+  ['apple_maps_link', destination => 'https://maps.apple.com/directions?' + new URLSearchParams({ destination })],
+  ['google_maps_link', destination => 'https://www.google.com/maps/dir/?' + new URLSearchParams({ api: '1', destination })]
+]);
+
 export function browserTarget(input) {
+  const appLink = directLinks.get(input.comando);
+  if (appLink) return appLink(input.valor);
   if (input.comando === 'web_open') return webAddress(input.valor);
   if (input.comando === 'web_search') {
     return 'https://www.google.com/search?' + new URLSearchParams({ q: input.valor });

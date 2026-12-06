@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.2.2 · Universal iOS Controller
+# JARVIS Mobile 1.2.3 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -25,6 +25,14 @@ Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial i
 ## Navegação e monitoramento do iPhone
 
 Habilite **Pesquisa na web** e **Abrir página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
+
+## Abrir aplicativos sem Atalho
+
+Em **Conectores → JARVIS Controller**, habilite **WhatsApp · conversa direta**, **Spotify · link direto**, **Apple Music · link direto**, **Apple Maps · link direto** ou **Google Maps · link direto** e reinicie a conversa. Peça “abra o Spotify”, “trace uma rota até o MASP no Google Maps” ou “abra uma conversa no WhatsApp com [número internacional]”. Revise e toque no link. O WhatsApp abre o compositor de conversa pelo número e não envia uma mensagem.
+
+Para outro app, copie pelo recurso **Compartilhar** um link público HTTPS oficial para o conteúdo, cole em **Cadastrar ou editar ferramenta → Aplicativo · link direto**, configure um identificador e uma descrição como “Abrir meu álbum no aplicativo X”, salve, habilite e inicie outra conversa. Use **Testar** para conferir o destino sem precisar iniciar Gemini Live. Somente o link cadastrado pelo usuário pode ser entregue ao iOS. Evite links privados ou contendo credenciais.
+
+O iOS pode abrir a página web dependendo do link, do app instalado e das preferências do aparelho. A abertura não revela ao JARVIS se o app está instalado nem concede acesso ao seu conteúdo ou controles. Apps sem link compatível, como Câmera e Ajustes, continuam seguindo as opções do iOS já descritas. [Links universais no iOS](https://developer.apple.com/documentation/Xcode/allowing-apps-and-websites-to-link-to-your-content) · [WhatsApp](https://faq.whatsapp.com/5913398998672934/?locale=pt_BR) · [Spotify](https://developer.spotify.com/documentation/ios/tutorials/content-linking) · [Apple Music](https://support.apple.com/guide/music-web/share-music-apdm0783785d/web) · [Apple Maps](https://developer.apple.com/documentation/mapkit/unified-map-urls) · [Google Maps](https://developers.google.com/maps/documentation/urls/get-started)
 
 ## Atalhos personalizados do iPhone
 

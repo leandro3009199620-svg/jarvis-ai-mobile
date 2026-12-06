@@ -125,10 +125,11 @@ try {
     kind: 'webhook', toolId: 'webhook', description: 'Executar automação', target, method: 'POST',
     authHeader: 'X-Webhook-Auth', secret: 'test-header-value', parameters: 'dia', shareResult: true
   });
+  await configure({ kind: 'app_link', toolId: 'playlist', description: 'Abrir playlist', target: 'https://open.spotify.com/playlist/example' });
   await evaluate(`
     document.querySelector('#controller-enabled').click();
     const commands = [...document.querySelectorAll('#controller-commands label')];
-    for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web/.test(label.textContent))) label.querySelector('input').click();
+    for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web|Spotify · link direto/.test(label.textContent))) label.querySelector('input').click();
   `);
   await evaluate(`
     document.querySelector('#key').value = 'test-gemini-value';
@@ -136,8 +137,8 @@ try {
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'jarvis_controller']);
-  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['web_search', 'flashlight', 'battery']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller']);
+  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
   const metadata = {
@@ -189,6 +190,14 @@ try {
   assert.equal(await evaluate("document.querySelector('#actions a').rel"), 'noopener noreferrer');
   await evaluate("document.querySelector('#actions button').click()");
   assert.match(await evaluate("document.querySelector('#device-monitoring').textContent"), /Ultra 9/);
+
+  await call('app-1', 'jarvis_controller', { comando: 'spotify_link' });
+  await until(() => evaluate("document.querySelector('#actions a')?.href === 'https://open.spotify.com/'"));
+  await evaluate("document.querySelector('#actions button').click()");
+  await call('app-2', 'playlist', {});
+  await until(() => evaluate("document.querySelector('#actions a')?.href === 'https://open.spotify.com/playlist/example'"));
+  await evaluate("live.receive({ toolCallCancellation: { ids: ['app-2'] } })");
+  await until(() => evaluate("document.querySelector('#actions a') === null"));
 
   await call('request-2', 'agenda', {});
   await until(() => evaluate("document.querySelector('#actions a') !== null"));

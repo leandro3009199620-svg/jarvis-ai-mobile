@@ -1,4 +1,4 @@
-import { commandTool, controllerArgs } from './controller.mjs';
+import { commandTool, controllerArgs, webAddress } from './controller.mjs';
 
 const validName = /^[a-z][a-z0-9_]{0,39}$/;
 const reserved = new Set(['constructor', 'prototype', '__proto__']);
@@ -15,6 +15,11 @@ export function endpoint(value) {
 export function validateConnector(config) {
   if (!validName.test(config.id) || reserved.has(config.id)) throw new Error('Use um identificador com 1 a 40 letras minúsculas, números ou sublinhados, começando com letra.');
   if (!config.description || config.description.length > 240) throw new Error('Informe uma descrição de até 240 caracteres.');
+  if (config.kind === 'app_link') {
+    const target = webAddress(config.target);
+    if (!target) throw new Error('Cole um link público HTTPS oficial do aplicativo.');
+    return { ...config, target };
+  }
   if (config.kind === 'shortcut') {
     if (!config.target || config.target.length > 120) throw new Error('Informe o nome exato do Atalho.');
     return config;
@@ -35,7 +40,10 @@ export function shortcutURL(name) {
 export function declarations(configs) {
   return configs.filter(config => config.enabled).map(config => config.kind === 'controller' ? commandTool(config) : ({
     name: config.id,
-    description: config.description + (config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' : ''),
+    description: config.description + (
+      config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' :
+      config.kind === 'app_link' ? ' Prepara o link oficial cadastrado. Exige toque e o iOS decide onde abrir.' : ''
+    ),
     ...(config.kind === 'webhook' && config.parameters.length ? {
       parameters: {
         type: 'OBJECT',
@@ -150,7 +158,7 @@ export class Agent {
     const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
     try {
       const operation = async () => {
-        if (config.kind === 'shortcut' || config.kind === 'controller') {
+        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link') {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
         if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {

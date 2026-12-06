@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Agent, declarations } from '../src/agent.mjs';
-import { batteryReceipt, commands, controllerArgs, controllerId, controllerURL } from '../src/controller.mjs';
+import { Agent, declarations, validateConnector } from '../src/agent.mjs';
+import { batteryReceipt, browserTarget, commands, controllerArgs, controllerId, controllerURL } from '../src/controller.mjs';
 
 const config = {
   id: controllerId, kind: 'controller', enabled: true, revision: 'v1', commands: Object.keys(commands)
@@ -106,4 +106,35 @@ test('browser tools validate HTTPS addresses and preserve search text', () => {
     'https://exam\nple.com'
   ]) assert.equal(controllerArgs(config, { comando: 'web_open', valor }), null);
   assert.equal(controllerArgs(config, { comando: 'web_search', valor: 'x\ny' }), null);
+});
+
+test('direct app links use fixed providers and encode destinations', () => {
+  assert.equal(browserTarget(controllerArgs(config, { comando: 'whatsapp_chat', valor: '+5511987654321' })), 'https://wa.me/5511987654321');
+  assert.equal(controllerArgs(config, { comando: 'whatsapp_chat', valor: '+5511987654321', texto: 'send this' }), null);
+  assert.equal(browserTarget({ comando: 'spotify_link' }), 'https://open.spotify.com/');
+  assert.equal(browserTarget({ comando: 'music_link' }), 'https://music.apple.com/');
+  const destination = 'Praça da Sé & api=0';
+  for (const [command, host] of [['apple_maps_link', 'maps.apple.com'], ['google_maps_link', 'www.google.com']]) {
+    const url = new URL(browserTarget(controllerArgs(config, { comando: command, valor: destination })));
+    assert.equal(url.hostname, host);
+    assert.equal(url.searchParams.get('destination'), destination);
+    assert.notEqual(url.searchParams.get('api'), '0');
+  }
+});
+
+test('a custom app link never accepts a replacement URL from the model', async () => {
+  const approved = validateConnector({ id: 'my_playlist', kind: 'app_link', enabled: true, revision: 'v1', description: 'Abrir playlist Spotify', target: 'https://open.spotify.com/playlist/example' });
+  assert.throws(() => validateConnector({ ...approved, target: 'shortcuts://run-shortcut?name=test' }));
+  assert.throws(() => validateConnector({ ...approved, target: 'https://user:pass@example.com' }));
+  let launches = 0;
+  const agent = new Agent({
+    lookup: () => approved, report: () => {},
+    handoff: selected => { assert.equal(selected.target, approved.target); launches++; return true; },
+    execute: () => assert.fail('App links are a user handoff')
+  });
+  const revisions = new Map([[approved.id, 'v1']]);
+  const call = { name: approved.id, id: 'invalid', args: { url: 'https://unapproved.example' } };
+  assert.equal((await agent.handle([call], revisions))[0].response.status, 'invalid_arguments');
+  assert.equal((await agent.handle([{ ...call, id: 'valid', args: {} }], revisions))[0].response.status, 'user_tap_required');
+  assert.equal(launches, 1);
 });

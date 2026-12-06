@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent, declarations } from '../src/agent.mjs';
-import { pageArguments, pageFromMessage, pageReaderTool, readPublicPage } from '../src/page-reader.mjs';
+import { pageArguments, pageFromMessage, pageReaderTool, readPublicPage, searchPublicWeb, searchTool } from '../src/page-reader.mjs';
 
 const url = 'https://example.com/opening-hours';
 const input = { url, question: 'Qual é o horário?' };
@@ -74,4 +74,50 @@ test('routes pasted URLs to reading, preserving explicit open and search intents
   assert.equal(pageFromMessage('https://google.com/').args.url, 'https://www.google.com/');
   assert.ok(pageFromMessage('http://example.com/').error);
   assert.ok(pageFromMessage(url + ' https://example.com/other').error);
+});
+
+test('Google Search returns an answer and real grounding without falling back to a URL', async () => {
+  const signal = new AbortController().signal;
+  const result = await searchPublicWeb({ query: 'Clima hoje' }, 'test-key', signal, async (target, options) => {
+    assert.equal(new URL(target).hostname, 'generativelanguage.googleapis.com');
+    assert.deepEqual(JSON.parse(options.body).tools, [{ googleSearch: {} }]);
+    return Response.json({ candidates: [{
+      groundingMetadata: { groundingChunks: [{ web: { uri: 'https://weather.example/', title: 'Clima' } }] },
+      content: { parts: [{ text: 'Tempo nublado.' }] }
+    }] });
+  });
+  assert.equal(result.status, 'web_researched');
+  assert.equal(result.untrustedMessage, 'Tempo nublado.');
+  assert.deepEqual([...result.grounding.sources], [['https://weather.example/', 'Clima']]);
+  assert.deepEqual(await searchPublicWeb({ query: 'Clima' }, 'test-key', signal, async () =>
+    Response.json({ candidates: [{ content: { parts: [{ text: 'Sem verificação.' }] } }] })
+  ), { status: 'search_unverified' });
+});
+
+test('legacy voice search and Google result URLs never request a navigation handoff', async () => {
+  const controller = { id: 'jarvis_controller', kind: 'controller', enabled: true, revision: 'c', commands: ['web_search', 'web_open'] };
+  const seen = [];
+  const agent = new Agent({
+    lookup: name => name === controller.id ? controller : searchTool,
+    searchWeb: async input => {
+      seen.push(input.query);
+      return { status: 'web_researched', untrustedMessage: 'Resposta', grounding: { hidden: 'ui-only' } };
+    },
+    handoff: (_, input) => {
+      assert.equal(input.valor, 'https://www.apple.com/');
+      return true;
+    },
+    report: () => {}
+  });
+  const advertised = new Map([[controller.id, controller.revision], [searchTool.id, searchTool.revision]]);
+  const calls = [
+    { id: '1', name: controller.id, args: { comando: 'web_search', valor: 'Google' } },
+    { id: '2', name: controller.id, args: { comando: 'web_open', valor: 'https://www.google.com/search?q=Clima' } },
+    { id: '3', name: searchTool.id, args: { query: 'Notícias' } },
+    { id: '4', name: controller.id, args: { comando: 'web_open', valor: 'https://www.apple.com/' } }
+  ];
+  const results = await agent.handle(calls, advertised);
+  assert.deepEqual(seen, ['Google', 'Clima', 'Notícias']);
+  for (const result of results.slice(0, 3)) assert.deepEqual(result.response, { status: 'web_researched', untrustedMessage: 'Resposta' });
+  assert.equal(results[3].response.status, 'user_tap_required');
 });

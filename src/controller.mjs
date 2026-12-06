@@ -6,7 +6,7 @@ export const receiptLifetime = 5 * 60 * 1000;
 
 export const commands = Object.freeze(Object.fromEntries([
   ['safari', '◈', 'Safari', 'Abra o Safari sem destino.', 'Abrir App → Safari.'],
-  ['web_search', '⌕', 'Pesquisa na web', 'Abra uma busca no navegador. valor = os termos exatos da pesquisa, sem URL.', 'Mostra os termos e prepara uma busca no Google, sem configuração adicional no Atalhos.', 'query', true],
+  ['web_search', '⌕', 'Pesquisa na web', 'Pesquise no Google e mostre a resposta dentro do JARVIS. valor = termos da pesquisa, sem URL.', 'Pesquisa dentro da Mesa de pesquisa. O Google pode consumir cota ou gerar cobrança.', 'query', true],
   ['web_open', '↗', 'Abrir página HTTPS', 'Abra o endereço web HTTPS solicitado pelo usuário. valor = URL completa. Peça o endereço se não souber.', 'Mostra o endereço HTTPS antes de abrir, sem configuração adicional no Atalhos.', 'url', true],
   ['whatsapp_chat', '◉', 'WhatsApp · conversa direta', 'Prepare uma conversa no WhatsApp. valor = número internacional com + e DDI. Peça o número se não souber. Não envia mensagem.', 'Abre o link oficial do WhatsApp, sem Atalho.', 'phone', true],
   ['spotify_link', '♫', 'Spotify · link direto', 'Abra o Spotify por seu link oficial.', 'Abre open.spotify.com, com alternativa web.', undefined, true],
@@ -104,9 +104,6 @@ export function browserTarget(input) {
   const appLink = directLinks.get(input.comando);
   if (appLink) return appLink(input.valor);
   if (input.comando === 'web_open') return webAddress(input.valor);
-  if (input.comando === 'web_search') {
-    return 'https://www.google.com/search?' + new URLSearchParams({ q: input.valor });
-  }
   return null;
 }
 

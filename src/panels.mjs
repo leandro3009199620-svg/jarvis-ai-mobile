@@ -1,5 +1,5 @@
 import { revealWindow } from './workspace.mjs';
-import { pageReaderTool, readPublicPage } from './page-reader.mjs';
+import { pageReaderTool, readPublicPage, searchPublicWeb, searchTool } from './page-reader.mjs';
 import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
 import { cameraAvailable, cameraTool, initCamera } from './camera.mjs';
 import { deviceSnapshot, deviceTools, initDevice } from './device.mjs';
@@ -28,6 +28,7 @@ let readDevice;
 
 function lookup(name) {
   if (configs.has(name)) return configs.get(name);
+  if (name === searchTool.id) return searchTool;
   if (name === pageReaderTool.id) return pageReaderTool;
   if (name === controllerId) return controllerConfig();
   if (name === cameraTool.id && cameraAvailable()) return cameraTool;
@@ -57,6 +58,9 @@ function announce(id, operation) {
 
 const messages = {
   started: 'Ferramenta selecionada',
+  web_researched: 'Pesquisa retornou conteúdo',
+  search_unverified: 'Pesquisa sem conteúdo verificável',
+  search_key_required: 'Pesquisa requer chave com acesso ao Google Search',
   page_read: 'Leitura da página confirmada pelo Gemini',
   page_unreadable: 'Não foi possível verificar o conteúdo da página',
   page_paywall: 'Página protegida por paywall',
@@ -188,7 +192,7 @@ export function sessionAgent(log, updateState, getKey = () => '', onPageResult =
       });
       renderConnectors(report);
     }
-    if (config.kind === 'page_reader') onPageResult(result);
+    if (['page_reader', 'web_research'].includes(config.kind)) onPageResult(result, config.kind);
     updateState();
     device?.render();
   };
@@ -200,6 +204,7 @@ export function sessionAgent(log, updateState, getKey = () => '', onPageResult =
       onPageResult({ status: 'page_fetching' });
       return readPublicPage(input, getKey(), signal);
     },
+    searchWeb: (input, signal) => searchPublicWeb(input, getKey(), signal),
     inspect: () => ({ status: 'device_status_read', ...readDevice() }),
     secret: config => credentials.get(config.id),
     approve,
@@ -227,7 +232,7 @@ export function toolSnapshot({ canReadPages = false } = {}) {
   const registered = [...configs.values()].filter(config => config.enabled);
   if (lookup(controllerId)?.kind === 'controller') registered.push(controllerConfig());
   if (lookup(cameraTool.id) === cameraTool) registered.push(cameraTool);
-  if (canReadPages && lookup(pageReaderTool.id) === pageReaderTool) registered.push(pageReaderTool);
+  if (canReadPages) registered.push(...[pageReaderTool, searchTool].filter(tool => lookup(tool.id) === tool));
   registered.push(...deviceTools.filter(tool => lookup(tool.id) === tool));
   return { functions: declarations(registered), revisions: new Map(registered.map(config => [config.id, config.revision])) };
 }
@@ -437,7 +442,7 @@ export function initPanels(log, updateState, connection) {
     announce('connector-status', () => {
       const data = new FormData(form);
       const id = data.get('toolId').trim();
-      if (!editingConnector && ([controllerId, cameraTool.id, pageReaderTool.id].includes(id) || deviceTools.some(tool => tool.id === id))) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
+      if (!editingConnector && ([controllerId, cameraTool.id, pageReaderTool.id, searchTool.id].includes(id) || deviceTools.some(tool => tool.id === id))) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
       if (!editingConnector && configs.has(id)) throw new Error('Este identificador já está cadastrado.');
       const value = data.get('secret').trim();
       const authHeader = data.get('authHeader').trim();

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Agent, declarations, endpoint, executeWebhook, shortcutURL, validateConnector } from '../src/agent.mjs';
 import { Memory } from '../src/memory.mjs';
 import { collectGrounding } from '../src/grounding.mjs';
+import { deviceTools, filePreviewKind } from '../src/device.mjs';
 import { pcm } from '../src/audio.mjs';
 import { liveURL, setupMessage } from '../src/protocol.mjs';
 
@@ -157,4 +158,34 @@ test('accumulates verified metadata across frames, bounding and deduplicating so
   assert.deepEqual([...turn.sources], [['https://weather.example/today', 'Weather Today']]);
   assert.equal(turn.suggestions, '<div>Example</div>');
   assert.equal(turn.searched, true);
+});
+
+test('file preview allows bounded inert text and supported image types', () => {
+  assert.equal(filePreviewKind({ name: 'report.csv', size: 100, type: '' }), 'text');
+  assert.equal(filePreviewKind({ name: 'photo.heic', size: 500000, type: 'image/heic' }), 'image');
+  assert.equal(filePreviewKind({ name: 'active.svg', size: 2000, type: 'image/svg+xml' }), null);
+  assert.equal(filePreviewKind({ name: 'page.html', size: 2000, type: 'text/html' }), null);
+  assert.equal(filePreviewKind({ name: 'big.json', size: 128 * 1024 + 1, type: 'application/json' }), null);
+  assert.equal(filePreviewKind({ name: 'big.jpg', size: 8 * 1024 * 1024 + 1, type: 'image/jpeg' }), null);
+});
+
+test('device operators use only the narrow status reader and manual file handoff', async () => {
+  const lookup = name => deviceTools.find(tool => tool.id === name);
+  const revisions = new Map(deviceTools.map(tool => [tool.id, tool.revision]));
+  const agent = new Agent({
+    lookup, report() {},
+    inspect: () => ({ status: 'device_status_read', geminiConnected: true }),
+    handoff: config => config.id === 'select_local_file',
+    execute: () => assert.fail('device tools must not call a webhook')
+  });
+  const responses = await agent.handle([
+    { id: 'status', name: 'device_status' },
+    { id: 'picker', name: 'select_local_file' },
+    { id: 'blocked', name: 'select_local_file', args: { path: '/private' } }
+  ], revisions);
+  assert.deepEqual(responses.map(item => item.response), [
+    { status: 'device_status_read', geminiConnected: true },
+    { status: 'user_tap_required' },
+    { status: 'invalid_arguments' }
+  ]);
 });

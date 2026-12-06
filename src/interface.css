@@ -54,3 +54,6 @@ canvas{height:auto;max-height:none;max-width:min(420px, 58dvh);margin:auto}
 
 #camera-video,#camera-photo{display:block;width:100%;max-height:52dvh;object-fit:contain;background:#030913;border-radius:9px}
 #camera-save{display:inline-block;padding:12px 0}
+
+#device-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}#device-summary dd{margin:0}
+#device-image{max-width:100%;max-height:46dvh;object-fit:contain}#device-text{max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}

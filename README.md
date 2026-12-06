@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.3.2 · Universal iOS Controller
+# JARVIS Mobile 1.4 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -9,6 +9,12 @@ PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, 
 3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A cópia em memória da credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
+
+## Área de trabalho com painéis
+
+Na versão 1.4, Núcleo de voz, Conversa, Atividade, Meu aparelho, Câmera, Conexão Gemini, Conectores e Memória compartilham a mesma tela. Use **−** para recolher um painel e **↗** para ampliá-lo. Toque novamente em **↗** ou pressione **Esc** para voltar. Em paisagem e telas maiores, o núcleo, a conversa e o terminal aparecem lado a lado. Em retrato, o layout se reorganiza e mantém os controles acessíveis por toque.
+
+O código público do Rose para Windows coloca componentes de interface dentro de um formulário WinForms sem bordas. Ele foi usado como referência para a organização por painéis. A interface do JARVIS foi criada em CSS e DOM, com os próprios recursos disponíveis na PWA. [Formulário do Rose auditado](https://github.com/meemanali/Rose_Voice-Controlled-Windows-App/blob/48982778c3fb386d6ba1572b6bbcd6aa84b54f8d/Rose/Form1.Designer.cs#L30)
 
 ## Salvar a chave Gemini no iPhone
 

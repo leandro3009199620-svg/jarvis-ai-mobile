@@ -1,3 +1,4 @@
+import { initWorkspace, revealWindow } from './workspace.mjs';
 import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback } from './audio.mjs';
@@ -177,6 +178,8 @@ $('start').onclick = async () => {
   const mode = $('credential-mode').value;
   const webSearch = $('web-search').checked;
   if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !/^[\w.-]+$/.test(model)) {
+    revealWindow('settings-window', { scroll: true });
+    $('settings').open = true;
     log('[CORE] Informe a credencial e um identificador de modelo válido');
     return;
   }
@@ -261,6 +264,7 @@ $('msg').onkeydown = event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
 });
+initWorkspace();
 initPanels(log, refreshState, () => ({
   geminiConnected: Boolean(session?.ready && session.socket.readyState === WebSocket.OPEN),
   microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))

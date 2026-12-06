@@ -1,3 +1,4 @@
+import { revealWindow } from './workspace.mjs';
 import {
   batteryReceipt, browserTarget, commands, controllerId, controllerKey, controllerURL, receiptKey, receiptLifetime
 } from './controller.mjs';
@@ -175,6 +176,7 @@ export function initController({ report, hasConflict }) {
   const safeURL = new URL(location.href);
   for (const key of ['jarvis_receipt', 'outcome', 'result', 'errorMessage']) safeURL.searchParams.delete(key);
   history.replaceState(null, '', safeURL);
+  revealWindow('connectors-window');
   get('connectors-panel').open = true;
   get('controller-section').open = true;
   let result;
@@ -194,6 +196,7 @@ export function initController({ report, hasConflict }) {
     const reuse = element('button', 'Usar esse resultado na conversa');
     reuse.type = 'button';
     reuse.onclick = () => {
+      revealWindow('chat-window');
       get('msg').value = value;
       get('msg').focus();
     };

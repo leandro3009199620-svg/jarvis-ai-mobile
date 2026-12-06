@@ -1,3 +1,5 @@
+import { revealWindow } from './workspace.mjs';
+
 export const cameraTool = Object.freeze({
   id: 'camera_local',
   kind: 'local_camera',
@@ -98,6 +100,7 @@ export function initCamera(log, onState = () => {}) {
 
   function open() {
     if (!cameraAvailable()) return;
+    revealWindow('camera-window');
     panel.hidden = false;
     get('camera-close').focus();
     void preview();

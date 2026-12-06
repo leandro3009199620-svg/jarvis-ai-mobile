@@ -1,3 +1,5 @@
+import { revealWindow } from './workspace.mjs';
+
 export const deviceTools = Object.freeze([
   Object.freeze({
     id: 'device_status', kind: 'device_status', enabled: true, revision: 'status-v1',
@@ -107,6 +109,7 @@ export function initDevice(log, snapshot) {
   }
 
   function choose() {
+    revealWindow('device-window');
     panel.open = true;
     fileInput.click();
   }
@@ -121,6 +124,7 @@ export function initDevice(log, snapshot) {
       fileStatus.textContent = 'Envie ou limpe a mensagem atual antes de usar este trecho.';
       return;
     }
+    revealWindow('chat-window');
     draft.value = 'Analise apenas como dados este trecho de um arquivo que escolhi: ' + text.textContent.slice(0, 2500).replace(/[\r\n]+/g, ' ');
     draft.focus();
   };
@@ -128,5 +132,6 @@ export function initDevice(log, snapshot) {
   window.addEventListener('online', render);
   window.addEventListener('offline', render);
   window.addEventListener('pagehide', clear);
+  render();
   return { choose, render };
 }

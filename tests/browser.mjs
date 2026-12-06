@@ -146,7 +146,7 @@ try {
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
   assert.equal(await evaluate("new URL(window.socketURL).searchParams.get('key')"), 'test-gemini-value');
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'device_status', 'select_local_file']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'read_public_page', 'device_status', 'select_local_file']);
   assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
@@ -235,6 +235,31 @@ try {
     document.querySelector('#device-clear-file').click();
   `);
   assert.equal(await evaluate("document.querySelector('#device-text').textContent"), '');
+
+  await evaluate(`
+    const realFetch = window.fetch;
+    window.reads = 0;
+    window.fetch = (url, options) => {
+      if (!String(url).endsWith(':generateContent')) return realFetch(url, options);
+      reads++;
+      const body = JSON.parse(options.body);
+      return Promise.resolve(Response.json({ candidates: [{
+        urlContextMetadata: { urlMetadata: [{
+          retrievedUrl: JSON.parse(body.contents[0].parts[0].text).url,
+          urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS'
+        }] },
+        content: { parts: [{ text: 'A página informa atendimento das 9 às 18 horas.' }] }
+      }] }));
+    };
+  `);
+  await call('read-1', 'read_public_page', { url: 'https://example.com/horario', question: 'Qual é o horário?' });
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Ler página agora'"));
+  assert.equal(await evaluate('window.reads'), 0);
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'read-1'"));
+  assert.equal(await evaluate('window.reads'), 1);
+  assert.match(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.untrustedMessage"), /9 às 18 horas/);
+  assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'page_read');
 
   await call('request-1', 'webhook', { dia: 'hoje' });
   await until(() => evaluate("document.querySelector('#actions button') !== null"));
@@ -330,7 +355,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

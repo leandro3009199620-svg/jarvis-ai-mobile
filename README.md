@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.3.1 · Universal iOS Controller
+# JARVIS Mobile 1.3.2 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -21,6 +21,12 @@ A chave fica criptografada no IndexedDB com uma chave de criptografia não expor
 Em **Conexão Gemini · Charon**, marque **Pesquisar na web durante a conversa** antes de iniciar. Pergunte, por exemplo, “Vai chover hoje em São Paulo?”. O Gemini pode usar Google Search e responder com a voz Charon. As referências que o serviço devolver aparecem junto à resposta. Esse modo não usa a localização do iPhone, não precisa de Atalho e fica desligado por padrão. Se sua conta ou modelo não aceitar busca, desmarque a opção e abra outra sessão.
 
 O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
+
+## Ler o conteúdo de uma página
+
+Na sessão com **Chave API pessoal**, cole um link público HTTPS no chat e peça algo como “Leia esta página e me diga quais são os horários de atendimento: https://…”. Confira o endereço e toque em **Ler página agora**. O JARVIS consulta aquele endereço via URL Context do Gemini e responde na conversa. Para perguntas de clima e notícias sem um endereço, use a pesquisa integrada.
+
+A leitura usa o mesmo projeto Gemini em uma chamada separada e só entrega um resumo utilizável se o serviço confirmar que recuperou o endereço solicitado. Links privados, sites com login obrigatório, páginas bloqueadas e paywalls podem ficar inacessíveis. Tokens temporários de Live não autenticam a chamada de leitura de páginas. [URL Context do Gemini](https://ai.google.dev/gemini-api/docs/url-context)
 
 ## JARVIS Controller
 

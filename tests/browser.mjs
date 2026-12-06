@@ -92,7 +92,8 @@ try {
       static OPEN = 1;
       readyState = 1;
       bufferedAmount = 0;
-      constructor() {
+      constructor(url) {
+        window.socketURL = url;
         window.live = this;
         setTimeout(() => this.onopen(), 0);
       }
@@ -131,12 +132,20 @@ try {
     const commands = [...document.querySelectorAll('#controller-commands label')];
     for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web|Spotify · link direto/.test(label.textContent))) label.querySelector('input').click();
   `);
+  await until(() => evaluate("!document.querySelector('#credential-save').disabled"));
   await evaluate(`
     document.querySelector('#key').value = 'test-gemini-value';
+    document.querySelector('#credential-save').click();
+  `);
+  await until(() => evaluate("document.querySelector('#credential-status').textContent.includes('Chave salva nesta instalação')"));
+  assert.equal(await evaluate("document.querySelector('#key').value"), '');
+  assert.equal(await evaluate("JSON.stringify(localStorage).includes('test-gemini-value')"), false);
+  await evaluate(`
     document.querySelector('#web-search').checked = true;
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
+  assert.equal(await evaluate("new URL(window.socketURL).searchParams.get('key')"), 'test-gemini-value');
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'device_status', 'select_local_file']);
   assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
@@ -306,7 +315,22 @@ try {
   assert.match(await evaluate("document.querySelector('#msg').value"), /73%/);
   await cdp('Page.navigate', { url: callback });
   await until(() => evaluate("document.querySelector('#controller-receipt')?.textContent.includes('sem solicitação válida')"));
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
+  assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
+  assert.equal(await evaluate("document.querySelector('#key').value"), '');
+  await evaluate(`
+    const mode = document.querySelector('#credential-mode');
+    mode.value = 'token';
+    mode.dispatchEvent(new Event('change'));
+  `);
+  assert.equal(await evaluate("document.querySelector('#credential-save').disabled"), true);
+  await evaluate("document.querySelector('#credential-forget').click()");
+  await until(() => evaluate("document.querySelector('#credential-status').textContent.includes('Chave apagada')"));
+  await cdp('Page.reload');
+  await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
+  assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
+  assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

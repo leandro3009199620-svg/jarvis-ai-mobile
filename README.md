@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.3 · Universal iOS Controller
+# JARVIS Mobile 1.3.1 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -6,9 +6,15 @@ PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, 
 
 1. Após a publicação da versão, abra o [JARVIS Mobile](https://leandro3009199620-svg.github.io/jarvis-ai-mobile/) no Safari. Toque em **Compartilhar → Adicionar à Tela de Início**. Para atualizar uma instalação anterior, encerre a sessão, feche a PWA e outras abas do JARVIS, depois reabra com internet.
 2. Em **Conexão Gemini · Charon**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Mantenha `gemini-4-live` e permita o microfone.
-3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
+3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A cópia em memória da credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
+
+## Salvar a chave Gemini no iPhone
+
+Em **Conexão Gemini · Charon**, digite sua chave API e toque em **Salvar chave neste iPhone**. Da próxima vez, toque em **Iniciar conversa** com o campo vazio. Abra o mesmo endereço e a mesma instalação do JARVIS. Para remover a cópia local, toque em **Apagar chave salva**. Tokens temporários e credenciais dos conectores não são salvos por este recurso.
+
+A chave fica criptografada no IndexedDB com uma chave de criptografia não exportável. O próprio site consegue recuperá-la automaticamente e scripts da mesma origem também podem usar esse armazenamento. Use apenas no seu aparelho pessoal e em uma origem confiável. O Safari pode apagar a cópia ao limpar os dados do site. A PWA instalada e uma aba do Safari podem manter dados separados. Nenhum segredo é colocado no Git ou nos arquivos publicados.
 
 ## Perguntar sobre clima e assuntos atuais
 

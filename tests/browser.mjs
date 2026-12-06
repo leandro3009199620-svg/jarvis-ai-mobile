@@ -274,7 +274,7 @@ try {
           retrievedUrl: JSON.parse(body.contents[0].parts[0].text).url,
           urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS'
         }] },
-        content: { parts: [{ text: 'A página informa atendimento das 9 às 18 horas.' }] }
+        content: { parts: [{ text: reads === 2 ? 'A página inicial apresenta uma caixa de pesquisa.' : 'A página informa atendimento das 9 às 18 horas.' }] }
       }] }));
     };
   `);
@@ -286,6 +286,22 @@ try {
   assert.equal(await evaluate('window.reads'), 1);
   assert.match(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.untrustedMessage"), /9 às 18 horas/);
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'page_read');
+
+  await evaluate(`
+    document.querySelector('#msg').value = 'https://www.google.com/';
+    document.querySelector('#read-link').click();
+  `);
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Ler página agora'"));
+  assert.equal(await evaluate('window.reads'), 1);
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate('window.reads === 2'));
+  await until(() => evaluate("document.querySelector('#dialog').textContent.includes('Leitura da página: A página inicial apresenta uma caixa de pesquisa.')"));
+  assert.equal(await evaluate("framesSent.some(frame => frame.realtimeInput?.text === 'https://www.google.com/')"), false);
+  await evaluate(`
+    document.querySelector('#msg').value = 'https://www.google.com/search?q=hor%C3%A1rio';
+    document.querySelector('#send').click();
+  `);
+  assert.match(await evaluate("framesSent.at(-1).realtimeInput.text"), /horário$/);
 
   await call('request-1', 'webhook', { dia: 'hoje' });
   await until(() => evaluate("document.querySelector('#actions button') !== null"));

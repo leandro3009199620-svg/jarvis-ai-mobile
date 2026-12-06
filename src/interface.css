@@ -130,3 +130,5 @@ a{color:#72dcff}
 
 #device-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}#device-summary dd{margin:0}
 #device-image{max-width:100%;max-height:46dvh;object-fit:contain}#device-text{max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#read-link{margin-top:8px;width:auto;padding:8px 12px;font-size:13px}

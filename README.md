@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.4 · Universal iOS Controller
+# JARVIS Mobile 1.4.1 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -30,7 +30,7 @@ O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do
 
 ## Ler o conteúdo de uma página
 
-Na sessão com **Chave API pessoal**, cole um link público HTTPS no chat e peça algo como “Leia esta página e me diga quais são os horários de atendimento: https://…”. Confira o endereço e toque em **Ler página agora**. O JARVIS consulta aquele endereço via URL Context do Gemini e responde na conversa. Para perguntas de clima e notícias sem um endereço, use a pesquisa integrada.
+Na sessão com **Chave API pessoal**, cole um link público HTTPS no chat e peça algo como “Leia esta página e me diga quais são os horários de atendimento: https://…”. Toque em **Ler link colado** ou **Enviar** para encaminhar o endereço à leitura. Confira e toque em **Ler página agora**. A resposta ou o motivo da falha aparece no painel **Conversa**, mesmo se o Gemini Live não escolher a ferramenta sozinho. Para links de busca do Google, marque **Pesquisar na web durante a conversa** antes de iniciar a sessão. O JARVIS aproveita os termos do link para pesquisar dentro da conversa. Para perguntas de clima e notícias sem um endereço, use a pesquisa integrada.
 
 A leitura usa o mesmo projeto Gemini em uma chamada separada e só entrega um resumo utilizável se o serviço confirmar que recuperou o endereço solicitado. Links privados, sites com login obrigatório, páginas bloqueadas e paywalls podem ficar inacessíveis. Tokens temporários de Live não autenticam a chamada de leitura de páginas. [URL Context do Gemini](https://ai.google.dev/gemini-api/docs/url-context)
 

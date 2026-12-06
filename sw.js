@@ -1,4 +1,4 @@
-const CACHE = 'jarvis-live-v1.4';
+const CACHE = 'jarvis-live-v1.4.1';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
   './src/interface.css', './src/workspace.mjs', './src/live.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',

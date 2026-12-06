@@ -158,7 +158,7 @@ export class Agent {
     const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
     try {
       const operation = async () => {
-        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link') {
+        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera') {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
         if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {

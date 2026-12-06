@@ -137,8 +137,8 @@ try {
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller']);
-  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local']);
+  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
   const metadata = {
@@ -162,14 +162,45 @@ try {
   assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('Streaming de áudio recebido')"), true);
 
   const call = (id, name, args) => evaluate(`live.receive({ toolCall: { functionCalls: [${JSON.stringify({ id, name, args })}] } })`);
+  await evaluate(`
+    window.cameraRequests = [];
+    const getMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = options => {
+      if (options.video) cameraRequests.push(options);
+      return getMedia(options);
+    };
+  `);
+  await call('camera-1', 'camera_local', {});
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Permitir e abrir câmera'"));
+  assert.equal(await evaluate('cameraRequests.length'), 0);
+  await evaluate("live.receive({ toolCallCancellation: { ids: ['camera-1'] } })");
+  await until(() => evaluate("document.querySelector('#actions button') === null"));
+  assert.equal(await evaluate('cameraRequests.length'), 0);
+  await call('camera-2', 'camera_local', {});
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Permitir e abrir câmera'"));
+  await evaluate("document.querySelector('#actions button').click()");
+  await until(() => evaluate("!document.querySelector('#camera-capture').disabled"));
+  assert.equal(await evaluate('cameraRequests[0].audio'), false);
+  assert.equal(await evaluate("document.querySelector('#camera-video').srcObject.getAudioTracks().length"), 0);
+  await evaluate(`
+    window.photoTrack = document.querySelector('#camera-video').srcObject.getVideoTracks()[0];
+    document.querySelector('#camera-capture').click();
+  `);
+  await until(() => evaluate("document.querySelector('#camera-photo').naturalWidth > 0"));
+  assert.equal(await evaluate('photoTrack.readyState'), 'ended');
+  assert.equal(await evaluate("document.querySelector('#camera-save').download"), 'jarvis-foto.jpg');
+  assert.equal(await evaluate("framesSent.some(frame => frame.realtimeInput?.video)"), false);
+  await evaluate("document.querySelector('#camera-close').click()");
+  assert.equal(await evaluate("document.querySelector('#camera-photo').hasAttribute('src')"), false);
+
   await call('request-1', 'webhook', { dia: 'hoje' });
   await until(() => evaluate("document.querySelector('#actions button') !== null"));
   assert.equal(requests.length, 0);
   assert.equal(await evaluate("document.querySelector('#status').textContent"), 'EXECUTANDO');
   await evaluate("document.querySelector('#actions button').click()");
-  await until(() => evaluate('framesSent.some(frame => frame.toolResponse)'));
+  await until(() => evaluate("framesSent.some(frame => frame.toolResponse?.functionResponses[0].id === 'request-1')"));
   assert.deepEqual(requests, [{ method: 'POST', auth: 'test-header-value', body: { dia: 'hoje' } }]);
-  assert.deepEqual(await evaluate('framesSent.find(frame => frame.toolResponse).toolResponse.functionResponses[0]'), {
+  assert.deepEqual(await evaluate("framesSent.find(frame => frame.toolResponse?.functionResponses[0].id === 'request-1').toolResponse.functionResponses[0]"), {
     id: 'request-1', name: 'webhook', response: { status: 'http_success', httpStatus: 200, untrustedMessage: 'Automação concluída' }
   });
   await call('ios-1', 'jarvis_controller', { comando: 'flashlight', valor: 'on' });
@@ -241,7 +272,7 @@ try {
   assert.match(await evaluate("document.querySelector('#msg').value"), /73%/);
   await cdp('Page.navigate', { url: callback });
   await until(() => evaluate("document.querySelector('#controller-receipt')?.textContent.includes('sem solicitação válida')"));
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, camera capture and cleanup, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

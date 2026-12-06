@@ -1,7 +1,7 @@
-const CACHE = 'jarvis-live-v1.2.3';
+const CACHE = 'jarvis-live-v1.2.4';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
-  './src/interface.css', './src/live.mjs', './src/protocol.mjs', './src/grounding.mjs', './src/audio.mjs', './src/orb.mjs',
+  './src/interface.css', './src/live.mjs', './src/protocol.mjs', './src/grounding.mjs', './src/camera.mjs', './src/audio.mjs', './src/orb.mjs',
   './src/controller.mjs', './src/controller-panel.mjs', './src/agent.mjs', './src/memory.mjs', './src/panels.mjs'
 ];
 const urls = new Set(FILES.map(file => new URL(file, self.registration.scope).href));

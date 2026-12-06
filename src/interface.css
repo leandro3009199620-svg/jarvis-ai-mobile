@@ -51,3 +51,6 @@ canvas{height:auto;max-height:none;max-width:min(420px, 58dvh);margin:auto}
 .grounding{margin:5px 0 12px;overflow-wrap:anywhere}
 .grounding ul{margin:4px 0;padding-inline-start:22px}
 .grounding-suggestions{contain:paint;white-space:normal;overflow:auto}
+
+#camera-video,#camera-photo{display:block;width:100%;max-height:52dvh;object-fit:contain;background:#030913;border-radius:9px}
+#camera-save{display:inline-block;padding:12px 0}

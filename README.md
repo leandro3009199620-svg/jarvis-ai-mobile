@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.2.3 · Universal iOS Controller
+# JARVIS Mobile 1.2.4 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -25,6 +25,16 @@ Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial i
 ## Navegação e monitoramento do iPhone
 
 Habilite **Pesquisa na web** e **Abrir página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
+
+## Câmera no próprio JARVIS
+
+Toque em **Abrir câmera** ou, durante a conversa, diga “JARVIS, abra a câmera” e toque em **Permitir e abrir câmera**. Autorize a câmera no iPhone, enquadre, toque em **Tirar foto** e use **Salvar JPEG**. A câmera é desligada após a captura, ao fechar o painel ou ao sair da PWA. A foto fica na página até você salvar, tirar outra ou fechar. O JARVIS não envia imagens ao Gemini.
+
+A implementação usa a câmera autorizada na PWA. Para abrir o app Câmera do iOS, ainda é possível usar o comando do JARVIS Controller configurado no Atalhos. [Captura de imagens com a API de câmera do navegador](https://developer.mozilla.org/en-US/docs/Web/API/Media_Capture_and_Streams_API/Taking_still_photos)
+
+### Referência ao Rose para Windows
+
+O Rose mapeia frases predefinidas para ações em C# e usa `Process.Start` para iniciar programas como Bloco de Notas, Explorer, Chrome e VLC. A opção de monitor de CPU chama um executável em um caminho local do autor. A opção de aplicativo em execução consulta o processo do próprio Rose. A câmera aparece no README do Rose, mas a revisão consultada não mostra um comando correspondente no código-fonte. O JARVIS usa a API de câmera do navegador para a captura local e usa links oficiais para iniciar serviços compatíveis. Listar processos de outros apps ou executar programas do Windows não se aplica à PWA. [Código do Rose auditado](https://github.com/meemanali/Rose_Voice-Controlled-Windows-App/blob/48982778c3fb386d6ba1572b6bbcd6aa84b54f8d/Rose/Form1.cs)
 
 ## Abrir aplicativos sem Atalho
 

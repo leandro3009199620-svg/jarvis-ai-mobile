@@ -7,10 +7,10 @@ Em **Conectores → JARVIS Controller**, habilite os comandos desejados e inicie
 | Comando | Configuração | Pedido de exemplo |
 | --- | --- | --- |
 | `safari` | No Atalho **JARVIS Controller**, acrescente um bloco para `safari`, use **Abrir App → Safari** e pare o Atalho. | “JARVIS, abra o Safari.” |
-| `web_search` | Habilite **Pesquisa na web**. O JARVIS monta a busca no Google depois que você revisa os termos e toca no link. | “JARVIS, pesquise previsão do tempo em São Paulo.” |
-| `web_open` | Habilite **Abrir página HTTPS**. Revise o endereço antes de confirmar. | “JARVIS, abra https://www.apple.com/br/.” |
+| `web_search` | Habilite **Pesquisa na web**. O JARVIS consulta o Google e exibe a resposta na Mesa de pesquisa. | “JARVIS, pesquise previsão do tempo em São Paulo.” |
+| `web_open` | Habilite **Mostrar página HTTPS**. Confira o endereço e confirme a leitura na Mesa de pesquisa. | “JARVIS, abra https://www.apple.com/br/.” |
 
-Os links web abrem pelo navegador que o iOS usa para a PWA. A busca é executada pelo navegador e seus resultados não voltam automaticamente à conversa. O comando **Safari** abre o app via Atalhos. Se a PWA for para segundo plano, a sessão Live é encerrada. [Entrada de Atalhos por URL](https://support.apple.com/en-gb/guide/shortcuts/apd624386f42/ios)
+A pesquisa e a leitura exibem respostas dentro do JARVIS. Os links de fonte podem ser abertos manualmente. O comando **Safari** abre o app via Atalhos. Se a PWA for para segundo plano, a sessão Live é encerrada. [Entrada de Atalhos por URL](https://support.apple.com/en-gb/guide/shortcuts/apd624386f42/ios)
 
 ## Bateria e Ultra 9
 

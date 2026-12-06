@@ -60,12 +60,12 @@ test('page reader is a confirmed tool and refuses superseded permissions', async
   assert.deepEqual((await agent.handle([{ ...call, id: '2' }], config))[0].response, { status: 'verified_fixture', received: input });
 });
 
-test('routes pasted URLs to reading, preserving explicit open and search intents', () => {
+test('routes pasted URLs to reading, including requests to open a website and Google searches', () => {
   assert.deepEqual(pageFromMessage('https://example.com/opening-hours'), {
     args: { url, question: 'O que esta página informa? Resuma as informações principais.' }
   });
   assert.deepEqual(pageFromMessage('Qual é o horário? ' + url), { args: input });
-  assert.equal(pageFromMessage('JARVIS, abra ' + url), null);
+  assert.ok(pageFromMessage('JARVIS, abra ' + url).args);
   assert.ok(pageFromMessage('Abra ' + url, { force: true }).args);
   assert.ok(pageFromMessage('Abra ' + url + ' e me diga o horário').args);
   assert.deepEqual(pageFromMessage('https://google.com/search?q=hor%C3%A1rio'), { search: 'horário' });
@@ -95,7 +95,7 @@ test('Google Search returns an answer and real grounding without falling back to
 });
 
 test('legacy voice search and Google result URLs never request a navigation handoff', async () => {
-  const controller = { id: 'jarvis_controller', kind: 'controller', enabled: true, revision: 'c', commands: ['web_search', 'web_open'] };
+  const controller = { id: 'jarvis_controller', kind: 'controller', enabled: true, revision: 'c', commands: ['web_search', 'web_open', 'spotify_link'] };
   const seen = [];
   const agent = new Agent({
     lookup: name => name === controller.id ? controller : searchTool,
@@ -103,8 +103,10 @@ test('legacy voice search and Google result URLs never request a navigation hand
       seen.push(input.query);
       return { status: 'web_researched', untrustedMessage: 'Resposta', grounding: { hidden: 'ui-only' } };
     },
+    approve: async selected => selected.kind === 'page_reader',
+    readPage: async args => ({ status: 'page_read', source: args.url, untrustedMessage: 'Conteúdo' }),
     handoff: (_, input) => {
-      assert.equal(input.valor, 'https://www.apple.com/');
+      assert.equal(input.comando, 'spotify_link');
       return true;
     },
     report: () => {}
@@ -114,10 +116,12 @@ test('legacy voice search and Google result URLs never request a navigation hand
     { id: '1', name: controller.id, args: { comando: 'web_search', valor: 'Google' } },
     { id: '2', name: controller.id, args: { comando: 'web_open', valor: 'https://www.google.com/search?q=Clima' } },
     { id: '3', name: searchTool.id, args: { query: 'Notícias' } },
-    { id: '4', name: controller.id, args: { comando: 'web_open', valor: 'https://www.apple.com/' } }
+    { id: '4', name: controller.id, args: { comando: 'web_open', valor: 'https://google.com/' } },
+    { id: '5', name: controller.id, args: { comando: 'spotify_link' } }
   ];
   const results = await agent.handle(calls, advertised);
   assert.deepEqual(seen, ['Google', 'Clima', 'Notícias']);
   for (const result of results.slice(0, 3)) assert.deepEqual(result.response, { status: 'web_researched', untrustedMessage: 'Resposta' });
-  assert.equal(results[3].response.status, 'user_tap_required');
+  assert.deepEqual(results[3].response, { status: 'page_read', source: 'https://www.google.com/', untrustedMessage: 'Conteúdo' });
+  assert.equal(results[4].response.status, 'user_tap_required');
 });

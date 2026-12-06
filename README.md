@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.5.1 · Universal iOS Controller
+# JARVIS Mobile 1.5.2 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -36,7 +36,7 @@ Peça “JARVIS, pesquise a previsão do tempo em São Paulo”. A busca integra
 
 Na sessão com **Chave API pessoal**, cole um link público HTTPS no chat e peça algo como “Leia esta página e me diga quais são os horários de atendimento: https://…”. Toque em **Ler link colado** ou **Enviar** para encaminhar o endereço à leitura. Confira e toque em **Ler página agora**. O JARVIS abre a **Mesa de pesquisa** com janelas de resposta, fontes e andamento. A resposta ou o motivo da falha também aparece em **Conversa**, mesmo se o Gemini Live não escolher a ferramenta sozinho. Use **Pesquisa** no cabeçalho para reabrir a última consulta recolhida. Para links de busca do Google, marque **Pesquisar na web durante a conversa** antes de iniciar a sessão. O JARVIS aproveita os termos do link para pesquisar dentro da conversa. Para perguntas de clima e notícias sem um endereço, use a pesquisa integrada.
 
-A leitura usa o mesmo projeto Gemini em uma chamada separada e só entrega um resumo utilizável se o serviço confirmar que recuperou o endereço solicitado. Links privados, sites com login obrigatório, páginas bloqueadas e paywalls podem ficar inacessíveis. Tokens temporários de Live não autenticam a chamada de leitura de páginas. [URL Context do Gemini](https://ai.google.dev/gemini-api/docs/url-context)
+A leitura usa o mesmo projeto Gemini em uma chamada separada e só entrega um resumo utilizável se o serviço confirmar que recuperou o endereço solicitado. Comandos por voz como “abra google.com” também encaminham o site para a Mesa de pesquisa. Links diretos de apps continuam disponíveis. Links privados, sites com login obrigatório, páginas bloqueadas e paywalls podem ficar inacessíveis. Tokens temporários de Live não autenticam a chamada de leitura de páginas. [URL Context do Gemini](https://ai.google.dev/gemini-api/docs/url-context)
 
 ## JARVIS Controller
 
@@ -46,7 +46,7 @@ Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial i
 
 ## Navegação e monitoramento do iPhone
 
-Habilite **Pesquisa na web** e **Abrir página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
+Habilite **Pesquisa na web** e **Mostrar página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
 
 ## Meu aparelho
 

@@ -1,6 +1,7 @@
 import { $, cancelActions, endActions, initPanels, recordTranscript, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback } from './audio.mjs';
 import { liveURL, setupMessage } from './protocol.mjs';
+import { collectGrounding, renderGrounding } from './grounding.mjs';
 import { animate } from './orb.mjs';
 
 let session;
@@ -31,12 +32,17 @@ function refreshState() {
   $('send').disabled = current.agent.busy;
 }
 
-function transcript(current, who, value) {
-  if (!value) return;
+function transcript(current, who, value, grounding) {
+  const sources = renderGrounding(grounding);
+  if (!value && !sources) return;
   const view = $('dialog');
-  view.textContent = (view.textContent + who + ': ' + value + '\n').slice(-16000);
+  const entry = document.createElement('div');
+  if (value) entry.textContent = who + ': ' + value;
+  if (sources) entry.append(sources);
+  view.append(entry);
+  if (view.childElementCount > 60) view.firstElementChild.remove();
   view.scrollTop = view.scrollHeight;
-  recordTranscript(who, value, [current.credential]);
+  if (value && !grounding?.searched) recordTranscript(who, value, [current.credential]);
 }
 
 function send(current, data) {
@@ -96,6 +102,7 @@ function startCapture(current) {
   mute.connect(context.destination);
   log('[CORE] Gemini Live conectado');
   log('[VOICE] Sessão de áudio iniciada com Charon configurada');
+  if (current.webSearch) log('[WEB] Google Search habilitado nesta conversa');
   refreshState();
 }
 
@@ -103,6 +110,7 @@ function handleContent(current, content) {
   if (content.interrupted) {
     current.processing = false;
     current.outputText = '';
+    current.grounding = undefined;
     current.playback.clear();
     log('[VOICE] Resposta interrompida');
   }
@@ -110,6 +118,10 @@ function handleContent(current, content) {
     if (!current.inputText) log('[INPUT] Transcrição de voz recebida');
     current.inputText = (current.inputText + content.inputTranscription.text).slice(-16000);
     current.processing = true;
+  }
+  if (current.webSearch && content.groundingMetadata && !content.interrupted) {
+    current.grounding ??= { sources: new Map(), suggestions: '', searched: false };
+    collectGrounding(current.grounding, content.groundingMetadata);
   }
   if (content.outputTranscription?.text) {
     current.outputText = (current.outputText + content.outputTranscription.text).slice(-16000);
@@ -124,7 +136,9 @@ function handleContent(current, content) {
   }
   if (content.turnComplete) {
     transcript(current, 'Você', current.inputText);
-    transcript(current, 'Jarvis', current.outputText);
+    transcript(current, 'Jarvis', current.outputText, current.grounding);
+    if (current.grounding?.searched) log('[WEB] Referências de pesquisa recebidas do Gemini');
+    current.grounding = undefined;
     current.inputText = current.outputText = '';
     current.processing = false;
   }
@@ -157,6 +171,7 @@ $('start').onclick = async () => {
   const credential = $('key').value.trim();
   const model = $('model').value.trim().replace(/^models\//, '');
   const mode = $('credential-mode').value;
+  const webSearch = $('web-search').checked;
   if (!credential || !/^[\w.-]+$/.test(model)) {
     log('[CORE] Informe a credencial e um identificador de modelo válido');
     return;
@@ -168,7 +183,7 @@ $('start').onclick = async () => {
   }
   const { functions, revisions } = toolSnapshot();
   const current = {
-    credential, revisions, agent: sessionAgent(log, refreshState), inputText: '', outputText: '',
+    credential, revisions, webSearch, agent: sessionAgent(log, refreshState), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
   session = current;
@@ -194,7 +209,7 @@ $('start').onclick = async () => {
     current.timer = setTimeout(() => {
       if (session === current && !current.ready) stop('[CORE] Tempo limite de conexão. Verifique modelo e cota', true);
     }, 25000);
-    socket.onopen = () => send(current, setupMessage(model, functions));
+    socket.onopen = () => send(current, setupMessage(model, functions, webSearch));
     let incoming = Promise.resolve();
     socket.onmessage = event => {
       incoming = incoming.then(async () => {

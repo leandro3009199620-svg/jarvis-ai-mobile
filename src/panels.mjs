@@ -1,5 +1,7 @@
 import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
 import { Memory } from './memory.mjs';
+import { controllerId } from './controller.mjs';
+import { cancelControllerHandoff, controllerConfig, initController, prepareController } from './controller-panel.mjs';
 
 export const $ = id => document.getElementById(id);
 const storage = localStorage;
@@ -15,6 +17,11 @@ let editingMemory;
 let editingConnector;
 let activeAgent;
 let panelReport;
+let refreshController;
+
+function lookup(name) {
+  return configs.get(name) ?? (name === controllerId ? controllerConfig() : undefined);
+}
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -50,7 +57,11 @@ const messages = {
   shortcut_already_pending: 'O Atalho já aguarda toque',
   handed_off: 'Abertura solicitada ao iOS',
   not_authorized: 'Sem autorização',
-  invalid_arguments: 'Parâmetros inválidos'
+  invalid_arguments: 'Parâmetros inválidos',
+  controller_result: 'Retorno de bateria recebido do Atalhos',
+  controller_cancel: 'Atalhos informou cancelamento',
+  controller_error: 'Atalhos informou falha',
+  controller_invalid_result: 'Retorno do Atalhos em formato inválido'
 };
 
 function approve(config, args, signal, test = false) {
@@ -109,7 +120,7 @@ function renderOperations() {
 
 export function sessionAgent(log, updateState) {
   const report = (config, result, duration, test = false) => {
-    const label = config.kind === 'shortcut' ? 'ATALHOS' : 'HTTPS';
+    const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : 'HTTPS';
     const message = messages[result.status] ?? 'Operação encerrada';
     const http = result.httpStatus ? ' · HTTP ' + result.httpStatus : '';
     const elapsed = duration === undefined ? '' : ' · ' + duration + ' ms';
@@ -138,28 +149,38 @@ export function sessionAgent(log, updateState) {
   panelReport = report;
   renderConnectors(report);
   activeAgent = new Agent({
-    lookup: name => configs.get(name),
+    lookup,
     secret: config => credentials.get(config.id),
     approve,
-    handoff: config => handoff(config, report),
+    handoff: (config, input, callId) => config.kind === 'controller'
+      ? prepareController(input, () => lookup(config.id) === config, () => report(config, { status: 'handed_off' }), callId)
+      : handoff(config, report),
     report
   });
   return activeAgent;
 }
 
+export function cancelActions(ids) {
+  activeAgent?.cancel(ids, 'server');
+  cancelControllerHandoff(ids);
+}
+
 export function endActions() {
   activeAgent?.cancel();
+  cancelControllerHandoff();
   for (const remove of pending.values()) remove();
 }
 
 export function toolSnapshot() {
   const registered = [...configs.values()].filter(config => config.enabled);
+  if (lookup(controllerId)?.kind === 'controller') registered.push(controllerConfig());
   return { functions: declarations(registered), revisions: new Map(registered.map(config => [config.id, config.revision])) };
 }
 
 function renderConnectors(report) {
   const list = $('connector-list');
   list.replaceChildren();
+  refreshController?.();
   for (const config of configs.values()) {
     const state = status.get(config.id);
     const card = element('article');
@@ -325,6 +346,7 @@ export function initPanels(log, updateState) {
     for (const config of connectors.list()) configs.set(config.id, validateConnector(config));
   });
   sessionAgent(log, updateState);
+  refreshController = initController({ report: (...args) => panelReport(...args), hasConflict: () => configs.has(controllerId) });
   try {
     renderOperations();
   } catch {
@@ -343,12 +365,20 @@ export function initPanels(log, updateState) {
   const kind = form.elements.namedItem('kind');
   kind.onchange = () => { $('http-fields').hidden = kind.value !== 'webhook'; };
   kind.onchange();
+  $('n8n-setup').onclick = () => {
+    resetConnectorForm();
+    kind.value = 'webhook';
+    kind.onchange();
+    $('connector-editor').open = true;
+    form.elements.namedItem('toolId').focus();
+  };
   $('connector-reset').onclick = resetConnectorForm;
   form.onsubmit = event => {
     event.preventDefault();
     announce('connector-status', () => {
       const data = new FormData(form);
       const id = data.get('toolId').trim();
+      if (!editingConnector && id === controllerId) throw new Error('Identificador reservado para o JARVIS Controller.');
       if (!editingConnector && configs.has(id)) throw new Error('Este identificador já está cadastrado.');
       const value = data.get('secret').trim();
       const authHeader = data.get('authHeader').trim();

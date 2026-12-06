@@ -1,4 +1,4 @@
-import { $, endActions, initPanels, recordTranscript, sessionAgent, toolSnapshot } from './panels.mjs';
+import { $, cancelActions, endActions, initPanels, recordTranscript, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback } from './audio.mjs';
 import { liveURL, setupMessage } from './protocol.mjs';
 import { animate } from './orb.mjs';
@@ -138,7 +138,7 @@ function receive(current, message) {
     return;
   }
   if (message.setupComplete !== undefined && !current.ready) startCapture(current);
-  if (message.toolCallCancellation?.ids) current.agent.cancel(message.toolCallCancellation.ids, 'server');
+  if (message.toolCallCancellation?.ids) cancelActions(message.toolCallCancellation.ids);
   if (message.toolCall && current.ready) {
     current.processing = true;
     log('[AGENT] Solicitação de ferramenta recebida');

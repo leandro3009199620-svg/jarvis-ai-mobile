@@ -42,3 +42,8 @@ canvas{height:auto;max-height:none;max-width:min(420px, 58dvh);margin:auto}
 }
 
 #operation-history{max-height:12rem;overflow:auto}
+
+#controller-commands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 16px;margin:10px 0}
+#controller-commands article{padding:8px 0}
+#controller-commands label{font-size:14px;color:#c9edff}
+#controller-commands p{margin:4px 0}

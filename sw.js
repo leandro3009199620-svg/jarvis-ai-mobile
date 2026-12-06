@@ -1,8 +1,8 @@
-const CACHE = 'jarvis-live-v1.1';
+const CACHE = 'jarvis-live-v1.2';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
   './src/interface.css', './src/live.mjs', './src/protocol.mjs', './src/audio.mjs', './src/orb.mjs',
-  './src/agent.mjs', './src/memory.mjs', './src/panels.mjs'
+  './src/controller.mjs', './src/controller-panel.mjs', './src/agent.mjs', './src/memory.mjs', './src/panels.mjs'
 ];
 const urls = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 const shell = new URL('./index.html', self.registration.scope).href;
@@ -22,8 +22,10 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  const navigation = request.mode === 'navigate' &&
-    (request.url === self.registration.scope || request.url === shell);
+  const url = new URL(request.url);
+  // A callback uses the same app shell and carries only the Shortcuts receipt.
+  const route = url.origin + url.pathname;
+  const navigation = request.mode === 'navigate' && (route === self.registration.scope || route === shell);
   if (!navigation && !urls.has(request.url)) return;
   event.respondWith(caches.open(CACHE).then(async cache =>
     await cache.match(navigation ? shell : request) || fetch(request)

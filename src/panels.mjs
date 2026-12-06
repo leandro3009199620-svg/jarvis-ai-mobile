@@ -53,9 +53,10 @@ const messages = {
   declined: 'Recusada',
   auth_required: 'Credencial da sessão necessária',
   network_or_cors_error: 'Falha de rede ou CORS',
-  user_tap_required: 'Aguardando toque para abrir Atalhos',
+  user_tap_required: 'Aguardando confirmação por toque',
   shortcut_already_pending: 'O Atalho já aguarda toque',
   handed_off: 'Abertura solicitada ao iOS',
+  browser_handed_off: 'Abertura solicitada ao navegador',
   not_authorized: 'Sem autorização',
   invalid_arguments: 'Parâmetros inválidos',
   controller_result: 'Retorno de bateria recebido do Atalhos',
@@ -153,7 +154,7 @@ export function sessionAgent(log, updateState) {
     secret: config => credentials.get(config.id),
     approve,
     handoff: (config, input, callId) => config.kind === 'controller'
-      ? prepareController(input, () => lookup(config.id) === config, () => report(config, { status: 'handed_off' }), callId)
+      ? prepareController(input, () => lookup(config.id) === config, status => report(config, { status }), callId)
       : handoff(config, report),
     report
   });

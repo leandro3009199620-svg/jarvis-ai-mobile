@@ -14,20 +14,33 @@
 <link rel="stylesheet" href="./src/interface.css">
 </head>
 <body>
-<main><header><strong>J.A.R.V.I.S.</strong><small>LIVE / 1.2</small></header><div class="layout"><div><canvas id="orb" width="700" height="700"></canvas><h2 id="status" role="status">STANDBY</h2><div class="row"><button id="start">Iniciar conversa</button><button id="stop" class="alt" disabled>Encerrar</button></div></div><div><section><details open id="settings"><summary>Conexão Gemini · Charon</summary><label for="key">Credencial Gemini (somente nesta sessão)</label><input id="key" type="password" autocomplete="off" placeholder="Sua chave API"><label for="credential-mode">Tipo de credencial</label><select id="credential-mode"><option value="key">Chave API pessoal</option><option value="token">Token temporário Live</option></select><label for="model">Modelo Live</label><input id="model" value="gemini-4-live" autocapitalize="off" spellcheck="false"><p>A credencial é enviada ao Google por WSS e descartada ao encerrar. Use um token temporário emitido pelo seu servidor quando disponível.</p></details></section><section><small>CONVERSA / TRANSCRIÇÕES</small><div id="dialog" aria-live="polite">Aguardando conexão.</div><div class="row"><input id="msg" placeholder="Ou escreva aqui" aria-label="Mensagem"><button id="send" disabled>Enviar</button></div></section><section><small>ATIVIDADES REAIS</small><div id="logs" role="log"></div><details><summary>Histórico de ferramentas</summary><div id="operation-history"></div><button id="operation-clear" class="alt" type="button">Limpar histórico</button></details></section></div></div>
+<main><header><strong>J.A.R.V.I.S.</strong><small>LIVE / 1.2.1</small></header><div class="layout"><div><canvas id="orb" width="700" height="700"></canvas><h2 id="status" role="status">STANDBY</h2><div class="row"><button id="start">Iniciar conversa</button><button id="stop" class="alt" disabled>Encerrar</button></div></div><div><section><details open id="settings"><summary>Conexão Gemini · Charon</summary><label for="key">Credencial Gemini (somente nesta sessão)</label><input id="key" type="password" autocomplete="off" placeholder="Sua chave API"><label for="credential-mode">Tipo de credencial</label><select id="credential-mode"><option value="key">Chave API pessoal</option><option value="token">Token temporário Live</option></select><label for="model">Modelo Live</label><input id="model" value="gemini-4-live" autocapitalize="off" spellcheck="false"><p>A credencial é enviada ao Google por WSS e descartada ao encerrar. Use um token temporário emitido pelo seu servidor quando disponível.</p></details></section><section><small>CONVERSA / TRANSCRIÇÕES</small><div id="dialog" aria-live="polite">Aguardando conexão.</div><div class="row"><input id="msg" placeholder="Ou escreva aqui" aria-label="Mensagem"><button id="send" disabled>Enviar</button></div></section><section><small>ATIVIDADES REAIS</small><div id="logs" role="log"></div><details><summary>Histórico de ferramentas</summary><div id="operation-history"></div><button id="operation-clear" class="alt" type="button">Limpar histórico</button></details></section></div></div>
 <section id="actions" aria-label="Ações aguardando autorização"></section>
 <section>
   <details id="connectors-panel">
     <summary>Conectores</summary>
     <details id="controller-section">
       <summary>⌘ JARVIS Controller · iPhone</summary>
-      <p>Crie um único Atalho chamado <strong>JARVIS Controller</strong>, instale as ações que deseja usar e habilite esses comandos abaixo. As permissões ficam no iPhone.</p>
+      <p>Habilite os comandos que deseja usar. Para ações do iPhone, configure um único Atalho chamado <strong>JARVIS Controller</strong>. Pesquisa e links HTTPS abrem diretamente no navegador.</p>
       <p><a href="./docs/ios-controller.md" target="_blank" rel="noopener">Instruções de montagem e compartilhamento</a></p>
       <label><input type="checkbox" id="controller-enabled">Habilitar o JARVIS Controller</label>
       <div id="controller-commands"></div>
       <button id="controller-test" class="alt" type="button" disabled>Testar retorno da bateria</button>
       <p id="controller-status" role="status"></p>
       <div id="controller-receipt" role="status"></div>
+    </details>
+    <details id="device-monitoring">
+      <summary>◷ Monitoramento do iPhone</summary>
+      <p>Os dois alertas são executados pelo iOS mesmo com o JARVIS fechado. Configure-os uma vez em Atalhos.</p>
+      <article>
+        <strong>▰ Bateria baixa</strong>
+        <p>Em Atalhos → Automação → +, escolha Nível da Bateria → Ficar Abaixo de 20% → Executar Imediatamente. Em uma nova automação vazia, adicione Mostrar Notificação com o texto “JARVIS: bateria do iPhone abaixo de 20%”.</p>
+      </article>
+      <article>
+        <strong>ᛒ Conexão do Ultra 9</strong>
+        <p>Crie uma automação Bluetooth. Selecione somente o dispositivo do Ultra 9, escolha Executar Imediatamente e use Mostrar Notificação com “JARVIS: Ultra 9 conectado”. Se o relógio não aparecer no seletor, o iOS não expõe essa conexão ao gatilho.</p>
+      </article>
+      <p><a href="shortcuts://">Abrir Atalhos</a> · <a href="./docs/device-monitoring.md">Instruções e testes</a></p>
     </details>
     <article>
       <strong>↗ Automações n8n</strong>

@@ -128,7 +128,7 @@ try {
   await evaluate(`
     document.querySelector('#controller-enabled').click();
     const commands = [...document.querySelectorAll('#controller-commands label')];
-    for (const label of commands.filter(label => /Bateria|Lanterna/.test(label.textContent))) label.querySelector('input').click();
+    for (const label of commands.filter(label => /Bateria|Lanterna|Pesquisa na web/.test(label.textContent))) label.querySelector('input').click();
   `);
   await evaluate(`
     document.querySelector('#key').value = 'test-gemini-value';
@@ -136,7 +136,7 @@ try {
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'jarvis_controller']);
-  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['flashlight', 'battery']);
+  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['web_search', 'flashlight', 'battery']);
 
   const call = (id, name, args) => evaluate(`live.receive({ toolCall: { functionCalls: [${JSON.stringify({ id, name, args })}] } })`);
   await call('request-1', 'webhook', { dia: 'hoje' });
@@ -160,6 +160,13 @@ try {
   await call('ios-2', 'jarvis_controller', { comando: 'bluetooth', valor: 'off' });
   await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'ios-2'"));
   assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'invalid_arguments');
+
+  await call('web-1', 'jarvis_controller', { comando: 'web_search', valor: 'previsão em São Paulo & região' });
+  await until(() => evaluate("document.querySelector('#actions a')?.textContent.includes('Pesquisa na web')"));
+  assert.equal(await evaluate("document.querySelector('#actions a').href"), 'https://www.google.com/search?q=previs%C3%A3o+em+S%C3%A3o+Paulo+%26+regi%C3%A3o');
+  assert.equal(await evaluate("document.querySelector('#actions a').rel"), 'noopener noreferrer');
+  await evaluate("document.querySelector('#actions button').click()");
+  assert.match(await evaluate("document.querySelector('#device-monitoring').textContent"), /Ultra 9/);
 
   await call('request-2', 'agenda', {});
   await until(() => evaluate("document.querySelector('#actions a') !== null"));

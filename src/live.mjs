@@ -1,9 +1,11 @@
+import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback } from './audio.mjs';
 import { liveURL, setupMessage } from './protocol.mjs';
 import { collectGrounding, renderGrounding } from './grounding.mjs';
 import { animate } from './orb.mjs';
 
+const credentials = initCredentials();
 let session;
 let phase = 'STANDBY';
 const labels = {
@@ -174,7 +176,7 @@ $('start').onclick = async () => {
   const model = $('model').value.trim().replace(/^models\//, '');
   const mode = $('credential-mode').value;
   const webSearch = $('web-search').checked;
-  if (!credential || !/^[\w.-]+$/.test(model)) {
+  if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !/^[\w.-]+$/.test(model)) {
     log('[CORE] Informe a credencial e um identificador de modelo válido');
     return;
   }
@@ -197,6 +199,15 @@ $('start').onclick = async () => {
     current.playback = new Playback(current.context, refreshState);
     await current.context.resume();
     if (session !== current) return;
+    if (!current.credential) {
+      const saved = await credentials.loadKey();
+      if (session !== current) return;
+      if (!saved) {
+        stop('[CORE] Chave salva indisponível. Informe a chave novamente', true);
+        return;
+      }
+      current.credential = saved;
+    }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
     });
@@ -206,7 +217,7 @@ $('start').onclick = async () => {
     }
     current.stream = stream;
     log('[INPUT] Microfone autorizado');
-    const socket = new WebSocket(liveURL(credential, mode));
+    const socket = new WebSocket(liveURL(current.credential, mode));
     current.socket = socket;
     current.timer = setTimeout(() => {
       if (session === current && !current.ready) stop('[CORE] Tempo limite de conexão. Verifique modelo e cota', true);

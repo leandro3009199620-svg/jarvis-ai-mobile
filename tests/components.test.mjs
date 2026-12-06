@@ -1,3 +1,4 @@
+import { sealCredential, unsealCredential } from '../src/credentials.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent, declarations, endpoint, executeWebhook, shortcutURL, validateConnector } from '../src/agent.mjs';
@@ -188,4 +189,17 @@ test('device operators use only the narrow status reader and manual file handoff
     { status: 'user_tap_required' },
     { status: 'invalid_arguments' }
   ]);
+});
+
+test('saved API keys use authenticated encryption and a non-exportable key', async () => {
+  const secret = 'test-credential';
+  const record = await sealCredential(secret);
+  assert.equal(record.key.extractable, false);
+  assert.equal(record.iv.length, 12);
+  assert.notEqual(new TextDecoder().decode(record.ciphertext), secret);
+  assert.equal(await unsealCredential(record), secret);
+  const bytes = new Uint8Array(record.ciphertext);
+  bytes[0] ^= 1;
+  await assert.rejects(unsealCredential(record));
+  assert.equal(await unsealCredential(undefined), '');
 });

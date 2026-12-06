@@ -10,7 +10,7 @@ export function setupMessage(model, functions, webSearch = false) {
   if (functions.length) tools.push({ functionDeclarations: functions });
   if (webSearch) tools.push({ googleSearch: {} });
   const searchInstruction = webSearch
-    ? ' Use a ferramenta integrada Google Search para perguntas que dependem de informação atual ou que peçam pesquisa, como clima. Responda na conversa. Para clima, peça cidade ou região se estiver ambígua. Se a ferramenta de pesquisa do JARVIS não tiver acesso, tente a ferramenta integrada de busca. Diga se não conseguiu verificar dados atuais, não invente fontes ou previsões. Não envie informações privadas como termos de pesquisa. Use ferramentas de abrir links somente se o usuário pedir para abrir algo.'
+    ? ' Use a ferramenta integrada Google Search para perguntas que dependem de informação atual ou que peçam pesquisa, como clima. Responda na conversa. Para clima, peça cidade ou região se estiver ambígua. Se uma consulta retornar page_quota ou search_quota, explique que o Google recusou por limite de uso. Não repita a chamada nem ofereça abrir um app ou página como substituto. Para outras falhas de acesso, tente a busca integrada quando estiver disponível. Diga se não conseguiu verificar dados atuais, não invente fontes ou previsões. Não envie informações privadas como termos de pesquisa. Use ferramentas de abrir links somente se o usuário pedir para abrir algo.'
     : ' Para informações atuais, explique quando não puder verificar. A abertura de links não devolve conteúdo da página.';
   return {
     setup: {

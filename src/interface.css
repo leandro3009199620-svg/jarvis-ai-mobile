@@ -163,3 +163,5 @@ a{color:#72dcff}
   .research-main{grid-column:1;grid-row:span 2;align-self:stretch}
   .research-progress,.research-references{grid-column:2}
 }
+
+#update-app{width:auto;padding:8px 12px;font-size:13px}

@@ -12,12 +12,16 @@ const root = new URL('../', import.meta.url);
 const temp = await mkdtemp(resolve(tmpdir(), 'jarvis-browser-'));
 const mime = { '.html': 'text/html', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json' };
 const route = '/jarvis-ai-mobile/';
+let serveUpdatedWorker = false;
 const site = createHTTP(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   const file = path === route ? 'index.html' : path.slice(route.length);
   if (!path.startsWith(route)) return response.writeHead(404).end();
   try {
-    const body = await readFile(new URL(file, root));
+    const content = await readFile(new URL(file, root));
+    const body = serveUpdatedWorker && file === 'sw.js'
+      ? Buffer.concat([content, Buffer.from('\n// Simulate a new worker build.\n')])
+      : content;
     response.writeHead(200, { 'Content-Type': mime[extname(file)] }).end(body);
   } catch {
     response.writeHead(404).end();
@@ -268,6 +272,7 @@ try {
     window.fetch = (url, options) => {
       if (!String(url).endsWith(':generateContent')) return realFetch(url, options);
       const body = JSON.parse(options.body);
+      if (window.forceResearchQuota) return Promise.resolve(new Response('{}', { status: 429 }));
       if (body.tools[0].googleSearch) {
         return Promise.resolve(Response.json({ candidates: [{
           groundingMetadata: { groundingChunks: [{ web: { uri: 'https://weather.example/', title: 'Fonte meteorológica' } }] },
@@ -359,6 +364,14 @@ try {
   assert.equal(await evaluate("document.querySelector('#research-state').textContent"), 'Consulta concluída');
   assert.equal(await evaluate("document.querySelector('#research-sources a').textContent"), 'www.google.com');
 
+  await evaluate('window.forceResearchQuota = true');
+  await call('quota-1', 'jarvis_controller', { comando: 'web_search', valor: 'Google' });
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'quota-1'"));
+  assert.equal(await evaluate("document.querySelector('#actions a')"), null);
+  assert.match(await evaluate("document.querySelector('#research-answer').textContent"), /pesquisa por limite de uso \(HTTP 429\)/);
+  assert.equal(await evaluate("document.querySelector('#research-sources a')"), null);
+  await evaluate('window.forceResearchQuota = false');
+
   await call('app-1', 'jarvis_controller', { comando: 'spotify_link' });
   await until(() => evaluate("document.querySelector('#actions a')?.href === 'https://open.spotify.com/'"));
   await evaluate("document.querySelector('#actions button').click()");
@@ -389,6 +402,7 @@ try {
   const callback = await evaluate(`
     document.querySelector('#controller-test').click();
     const link = document.querySelector('#actions a');
+    if (!link.href.includes('name=JARVIS%20Controller')) throw new Error('Shortcuts name should use percent-encoded spaces');
     const callback = new URL(new URL(link.href).searchParams.get('x-success'));
     callback.searchParams.set('result', '73');
     link.addEventListener('click', event => event.preventDefault(), { once: true });
@@ -414,6 +428,15 @@ try {
   await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
   assert.equal(await evaluate("document.querySelector('#key').value"), '');
+  await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  serveUpdatedWorker = true;
+  await evaluate("Promise.race([navigator.serviceWorker.ready.then(registration => registration.update()), new Promise((_, reject) => setTimeout(() => reject(new Error('Worker update timed out')), 45000))])");
+  await until(() => evaluate("!document.querySelector('#update-app').hidden"));
+  await evaluate("window.beforeJarvisUpdate = true; document.querySelector('#update-app').click()");
+  await until(() => evaluate("!window.beforeJarvisUpdate && document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
+  await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
+  assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
+
   await evaluate(`
     const mode = document.querySelector('#credential-mode');
     mode.value = 'token';
@@ -426,7 +449,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, PWA update, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

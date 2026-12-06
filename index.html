@@ -3,22 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#04101e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<title>JARVIS Mobile · Connected Agent</title>
+<title>JARVIS Mobile · Universal iOS Controller</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com https:; object-src 'none'; base-uri 'none'; form-action 'none'">
 
 <link rel="stylesheet" href="./src/interface.css">
 </head>
 <body>
-<main><header><strong>J.A.R.V.I.S.</strong><small>LIVE / 1.1</small></header><div class="layout"><div><canvas id="orb" width="700" height="700"></canvas><h2 id="status" role="status">STANDBY</h2><div class="row"><button id="start">Iniciar conversa</button><button id="stop" class="alt" disabled>Encerrar</button></div></div><div><section><details open id="settings"><summary>Conexão Gemini · Charon</summary><label for="key">Credencial Gemini (somente nesta sessão)</label><input id="key" type="password" autocomplete="off" placeholder="Sua chave API"><label for="credential-mode">Tipo de credencial</label><select id="credential-mode"><option value="key">Chave API pessoal</option><option value="token">Token temporário Live</option></select><label for="model">Modelo Live</label><input id="model" value="gemini-4-live" autocapitalize="off" spellcheck="false"><p>A credencial é enviada ao Google por WSS e descartada ao encerrar. Use um token temporário emitido pelo seu servidor quando disponível.</p></details></section><section><small>CONVERSA / TRANSCRIÇÕES</small><div id="dialog" aria-live="polite">Aguardando conexão.</div><div class="row"><input id="msg" placeholder="Ou escreva aqui" aria-label="Mensagem"><button id="send" disabled>Enviar</button></div></section><section><small>ATIVIDADES REAIS</small><div id="logs" role="log"></div><details><summary>Histórico de ferramentas</summary><div id="operation-history"></div><button id="operation-clear" class="alt" type="button">Limpar histórico</button></details></section></div></div>
+<main><header><strong>J.A.R.V.I.S.</strong><small>LIVE / 1.2</small></header><div class="layout"><div><canvas id="orb" width="700" height="700"></canvas><h2 id="status" role="status">STANDBY</h2><div class="row"><button id="start">Iniciar conversa</button><button id="stop" class="alt" disabled>Encerrar</button></div></div><div><section><details open id="settings"><summary>Conexão Gemini · Charon</summary><label for="key">Credencial Gemini (somente nesta sessão)</label><input id="key" type="password" autocomplete="off" placeholder="Sua chave API"><label for="credential-mode">Tipo de credencial</label><select id="credential-mode"><option value="key">Chave API pessoal</option><option value="token">Token temporário Live</option></select><label for="model">Modelo Live</label><input id="model" value="gemini-4-live" autocapitalize="off" spellcheck="false"><p>A credencial é enviada ao Google por WSS e descartada ao encerrar. Use um token temporário emitido pelo seu servidor quando disponível.</p></details></section><section><small>CONVERSA / TRANSCRIÇÕES</small><div id="dialog" aria-live="polite">Aguardando conexão.</div><div class="row"><input id="msg" placeholder="Ou escreva aqui" aria-label="Mensagem"><button id="send" disabled>Enviar</button></div></section><section><small>ATIVIDADES REAIS</small><div id="logs" role="log"></div><details><summary>Histórico de ferramentas</summary><div id="operation-history"></div><button id="operation-clear" class="alt" type="button">Limpar histórico</button></details></section></div></div>
 <section id="actions" aria-label="Ações aguardando autorização"></section>
 <section>
-  <details>
+  <details id="connectors-panel">
     <summary>Conectores</summary>
-    <p>Cadastre uma ferramenta, habilite e inicie uma nova conversa para disponibilizá-la ao Gemini.</p>
+    <details id="controller-section">
+      <summary>⌘ JARVIS Controller · iPhone</summary>
+      <p>Crie um único Atalho chamado <strong>JARVIS Controller</strong>, instale as ações que deseja usar e habilite esses comandos abaixo. As permissões ficam no iPhone.</p>
+      <p><a href="./docs/ios-controller.md" target="_blank" rel="noopener">Instruções de montagem e compartilhamento</a></p>
+      <label><input type="checkbox" id="controller-enabled">Habilitar o JARVIS Controller</label>
+      <div id="controller-commands"></div>
+      <button id="controller-test" class="alt" type="button" disabled>Testar retorno da bateria</button>
+      <p id="controller-status" role="status"></p>
+      <div id="controller-receipt" role="status"></div>
+    </details>
+    <article>
+      <strong>↗ Automações n8n</strong>
+      <p>O JARVIS executa webhooks HTTPS autorizados e recebe o resultado na conversa, sem abrir o Atalhos. Cadastre a URL de cada fluxo uma vez e habilite abaixo.</p>
+      <button id="n8n-setup" type="button" class="alt">Configurar n8n / API HTTPS</button>
+    </article>
+    <p>Atalhos personalizados e webhooks continuam disponíveis. Inicie uma nova conversa após alterar ferramentas.</p>
     <div id="connector-list"></div>
     <details id="connector-editor">
       <summary>Cadastrar ou editar ferramenta</summary>

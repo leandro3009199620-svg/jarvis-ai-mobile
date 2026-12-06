@@ -1,3 +1,5 @@
+import { commandTool, controllerArgs } from './controller.mjs';
+
 const validName = /^[a-z][a-z0-9_]{0,39}$/;
 const reserved = new Set(['constructor', 'prototype', '__proto__']);
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -31,7 +33,7 @@ export function shortcutURL(name) {
 }
 
 export function declarations(configs) {
-  return configs.filter(config => config.enabled).map(config => ({
+  return configs.filter(config => config.enabled).map(config => config.kind === 'controller' ? commandTool(config) : ({
     name: config.id,
     description: config.description + (config.kind === 'shortcut' ? ' Prepara abertura manual no app Atalhos.' : ''),
     ...(config.kind === 'webhook' && config.parameters.length ? {
@@ -45,6 +47,7 @@ export function declarations(configs) {
 }
 
 function validatedArgs(config, args = {}) {
+  if (config.kind === 'controller') return controllerArgs(config, args);
   const names = config.kind === 'webhook' ? config.parameters : [];
   if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length !== names.length ||
       !names.every(name => Object.hasOwn(args, name) && typeof args[name] === 'string' && args[name].length <= 500)) {
@@ -147,8 +150,8 @@ export class Agent {
     const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
     try {
       const operation = async () => {
-        if (config.kind === 'shortcut') {
-          return { status: this.handoff(config) ? 'user_tap_required' : 'shortcut_already_pending' };
+        if (config.kind === 'shortcut' || config.kind === 'controller') {
+          return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
         if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {
           return { status: 'declined' };

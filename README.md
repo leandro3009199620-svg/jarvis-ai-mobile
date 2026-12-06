@@ -1,6 +1,6 @@
-# JARVIS Mobile 1.1 · Connected Agent Edition
+# JARVIS Mobile 1.2 · Universal iOS Controller
 
-PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. A versão 1.1 acrescenta ferramentas autorizadas de Atalhos do iPhone e n8n/API HTTPS, terminal de atividades e memória local.
+PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
 ## Instalar ou atualizar pelo iPhone
 
@@ -10,7 +10,13 @@ PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, 
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
 
-## Atalhos do iPhone
+## JARVIS Controller
+
+Monte um único Atalho chamado **JARVIS Controller**, habilite seus comandos em **Conectores → JARVIS Controller** e reinicie a conversa. A biblioteca envia uma operação e parâmetros validados ao Atalhos. Ações sensíveis exigem confirmação e cada comando depende das ações e permissões configuradas no iPhone.
+
+Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial instalada não reconhecer o retorno, faça o teste pela aba do Safari. O resultado chega à interface e pode ser incluído em uma nova conversa com sua autorização. [Guia do controlador, contrato e distribuição](docs/ios-controller.md)
+
+## Atalhos personalizados do iPhone
 
 1. Abra **Atalhos → +** e crie um atalho com nome distinto, por exemplo **Minha agenda**. Adicione **Abrir App** e selecione Calendário. Execute uma vez no app Atalhos para conceder as permissões solicitadas.
 2. Na PWA, escolha **Atalhos do iPhone**, informe o identificador `abrir_agenda`, descreva o que ele faz e use **Minha agenda** como nome exato do Atalho. Salve, habilite e escolha **Testar** para gerar o link.
@@ -39,7 +45,7 @@ A memória fica no armazenamento do navegador, sem criptografia adicional ou sin
 Sem compilação e sem dependências de produção. O GitHub Pages continua entregando a raiz do repositório. Atualize a versão do cache em `sw.js` ao lançar mudanças no shell. O novo Service Worker aguarda o fechamento dos clientes da versão anterior e remove caches antigos do JARVIS ao assumir.
 
 ```sh
-node --test tests/components.test.mjs
+node --test tests/*.test.mjs
 node tests/browser.mjs
 ```
 

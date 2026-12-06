@@ -126,11 +126,17 @@ try {
     authHeader: 'X-Webhook-Auth', secret: 'test-header-value', parameters: 'dia', shareResult: true
   });
   await evaluate(`
+    document.querySelector('#controller-enabled').click();
+    const commands = [...document.querySelectorAll('#controller-commands label')];
+    for (const label of commands.filter(label => /Bateria|Lanterna/.test(label.textContent))) label.querySelector('input').click();
+  `);
+  await evaluate(`
     document.querySelector('#key').value = 'test-gemini-value';
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'jarvis_controller']);
+  assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.at(-1).parameters.properties.comando.enum"), ['flashlight', 'battery']);
 
   const call = (id, name, args) => evaluate(`live.receive({ toolCall: { functionCalls: [${JSON.stringify({ id, name, args })}] } })`);
   await call('request-1', 'webhook', { dia: 'hoje' });
@@ -143,6 +149,18 @@ try {
   assert.deepEqual(await evaluate('framesSent.find(frame => frame.toolResponse).toolResponse.functionResponses[0]'), {
     id: 'request-1', name: 'webhook', response: { status: 'http_success', httpStatus: 200, untrustedMessage: 'Automação concluída' }
   });
+  await call('ios-1', 'jarvis_controller', { comando: 'flashlight', valor: 'on' });
+  await until(() => evaluate("document.querySelector('#actions a')?.textContent.includes('Confirmar e abrir')"));
+  assert.deepEqual(await evaluate("JSON.parse(new URL(document.querySelector('#actions a').href).searchParams.get('text'))"), {
+    versao: 1, comando: 'flashlight', valor: 'on'
+  });
+  assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'user_tap_required');
+  await evaluate("live.receive({ toolCallCancellation: { ids: ['ios-1'] } })");
+  await until(() => evaluate("document.querySelector('#actions a') === null"));
+  await call('ios-2', 'jarvis_controller', { comando: 'bluetooth', valor: 'off' });
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'ios-2'"));
+  assert.equal(await evaluate("framesSent.at(-1).toolResponse.functionResponses[0].response.status"), 'invalid_arguments');
+
   await call('request-2', 'agenda', {});
   await until(() => evaluate("document.querySelector('#actions a') !== null"));
   assert.equal(await evaluate("document.querySelector('#actions a').href"), 'shortcuts://run-shortcut?name=Minha%20Agenda');
@@ -160,15 +178,32 @@ try {
     form.elements.namedItem('text').value = '<b>Português</b>';
     form.requestSubmit();
   `);
+  const callback = await evaluate(`
+    document.querySelector('#controller-test').click();
+    const link = document.querySelector('#actions a');
+    const callback = new URL(new URL(link.href).searchParams.get('x-success'));
+    callback.searchParams.set('result', '73');
+    link.addEventListener('click', event => event.preventDefault(), { once: true });
+    link.click();
+    callback.href;
+  `);
   await until(() => evaluate('Boolean(navigator.serviceWorker.controller)'));
   await cdp('Network.enable');
   await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-  await cdp('Page.reload');
+  await cdp('Page.navigate', { url: callback });
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#memory-list article p').textContent"), '<b>Português</b>');
   assert.equal(await evaluate("document.querySelector('#memory-list article p b')"), null);
   assert.equal(await evaluate("document.querySelector('#connector-list').textContent.includes('Conectado')"), false);
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, confirmation, Shortcuts handoff, XSS-safe memory, offline reload');
+  assert.match(await evaluate("document.querySelector('#controller-receipt').textContent"), /73%/);
+  assert.equal(await evaluate("localStorage.getItem('jarvis-ios-battery-pending')"), null);
+  assert.equal(await evaluate("new URL(location.href).search"), '');
+  assert.equal(await evaluate("document.querySelector('#operation-history').textContent.includes('73%')"), false);
+  await evaluate("document.querySelector('#controller-receipt button').click()");
+  assert.match(await evaluate("document.querySelector('#msg').value"), /73%/);
+  await cdp('Page.navigate', { url: callback });
+  await until(() => evaluate("document.querySelector('#controller-receipt')?.textContent.includes('sem solicitação válida')"));
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

@@ -410,6 +410,14 @@ try {
     callback.href;
   `);
   await until(() => evaluate('Boolean(navigator.serviceWorker.controller)'));
+  serveUpdatedWorker = true;
+  await evaluate("navigator.serviceWorker.register('./sw.js?test-build=2').then(() => true)");
+  await until(() => evaluate("!document.querySelector('#update-app').hidden"));
+  await evaluate("window.beforeJarvisUpdate = true; document.querySelector('#update-app').click()");
+  await until(() => evaluate("!window.beforeJarvisUpdate && document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
+  await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
+  assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
+
   await cdp('Network.enable');
   await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await cdp('Page.navigate', { url: callback });
@@ -428,15 +436,6 @@ try {
   await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
   assert.equal(await evaluate("document.querySelector('#key').value"), '');
-  await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  serveUpdatedWorker = true;
-  await evaluate("Promise.race([navigator.serviceWorker.ready.then(registration => registration.update()), new Promise((_, reject) => setTimeout(() => reject(new Error('Worker update timed out')), 45000))])");
-  await until(() => evaluate("!document.querySelector('#update-app').hidden"));
-  await evaluate("window.beforeJarvisUpdate = true; document.querySelector('#update-app').click()");
-  await until(() => evaluate("!window.beforeJarvisUpdate && document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
-  await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
-  assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
-
   await evaluate(`
     const mode = document.querySelector('#credential-mode');
     mode.value = 'token';

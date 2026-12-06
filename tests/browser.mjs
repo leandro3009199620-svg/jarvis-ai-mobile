@@ -137,7 +137,7 @@ try {
     document.querySelector('#start').click();
   `);
   await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
-  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local']);
+  assert.deepEqual(await evaluate('framesSent[0].setup.tools[0].functionDeclarations.map(tool => tool.name)'), ['agenda', 'webhook', 'playlist', 'jarvis_controller', 'camera_local', 'device_status', 'select_local_file']);
   assert.deepEqual(await evaluate("framesSent[0].setup.tools[0].functionDeclarations.find(tool => tool.name === 'jarvis_controller').parameters.properties.comando.enum"), ['web_search', 'spotify_link', 'flashlight', 'battery']);
 
   assert.deepEqual(await evaluate('framesSent[0].setup.tools[1]'), { googleSearch: {} });
@@ -192,6 +192,40 @@ try {
   assert.equal(await evaluate("framesSent.some(frame => frame.realtimeInput?.video)"), false);
   await evaluate("document.querySelector('#camera-close').click()");
   assert.equal(await evaluate("document.querySelector('#camera-photo').hasAttribute('src')"), false);
+
+  await call('device-1', 'device_status', {});
+  await until(() => evaluate("framesSent.at(-1).toolResponse?.functionResponses[0].id === 'device-1'"));
+  const device = await evaluate('framesSent.at(-1).toolResponse.functionResponses[0].response');
+  assert.equal(device.status, 'device_status_read');
+  assert.equal(device.geminiConnected, true);
+  assert.equal(device.microphoneActive, true);
+  assert.equal(device.cameraActive, false);
+
+  await call('file-1', 'select_local_file', {});
+  await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Escolher arquivo'"));
+  assert.equal(await evaluate("document.querySelector('#device-panel').open"), false);
+  await evaluate(`
+    const input = document.querySelector('#device-file');
+    input.addEventListener('click', event => { event.preventDefault(); window.pickerOpened = true; }, { once: true });
+    document.querySelector('#actions button').click();
+    const selected = new DataTransfer();
+    selected.items.add(new File(['<script>window.injected = true</script>'], 'note.txt', { type: 'text/plain' }));
+    input.files = selected.files;
+    input.dispatchEvent(new Event('change'));
+  `);
+  await until(() => evaluate("!document.querySelector('#device-text').hidden"));
+  assert.equal(await evaluate('window.pickerOpened'), true);
+  assert.equal(await evaluate("document.querySelector('#device-text').textContent"), '<script>window.injected = true</script>');
+  assert.equal(await evaluate("document.querySelector('#device-text script')"), null);
+  assert.equal(await evaluate("JSON.stringify(framesSent).includes('window.injected = true')"), false);
+  await evaluate("document.querySelector('#device-attach').click()");
+  assert.match(await evaluate("document.querySelector('#msg').value"), /window.injected = true/);
+  assert.equal(await evaluate("JSON.stringify(framesSent).includes('window.injected = true')"), false);
+  await evaluate(`
+    document.querySelector('#msg').value = '';
+    document.querySelector('#device-clear-file').click();
+  `);
+  assert.equal(await evaluate("document.querySelector('#device-text').textContent"), '');
 
   await call('request-1', 'webhook', { dia: 'hoje' });
   await until(() => evaluate("document.querySelector('#actions button') !== null"));
@@ -272,7 +306,7 @@ try {
   assert.match(await evaluate("document.querySelector('#msg').value"), /73%/);
   await cdp('Page.navigate', { url: callback });
   await until(() => evaluate("document.querySelector('#controller-receipt')?.textContent.includes('sem solicitação válida')"));
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, camera capture and cleanup, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

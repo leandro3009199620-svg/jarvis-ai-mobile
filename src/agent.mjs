@@ -113,8 +113,8 @@ export async function executeWebhook(config, args, secret, signal, fetchRequest 
 }
 
 export class Agent {
-  constructor({ lookup, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
-    Object.assign(this, { lookup, secret, approve, handoff, report, execute, timeout });
+  constructor({ lookup, inspect, secret, approve, handoff, report, execute = executeWebhook, timeout = 20000 }) {
+    Object.assign(this, { lookup, inspect, secret, approve, handoff, report, execute, timeout });
     this.active = new Map();
     this.seen = new Set();
     this.externalDataReceived = false;
@@ -158,7 +158,8 @@ export class Agent {
     const timer = setTimeout(() => controller.abort('timeout'), this.timeout);
     try {
       const operation = async () => {
-        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera') {
+        if (config.kind === 'device_status') return this.inspect();
+        if (config.kind === 'shortcut' || config.kind === 'controller' || config.kind === 'app_link' || config.kind === 'local_camera' || config.kind === 'local_file') {
           return { status: this.handoff(config, input, id) ? 'user_tap_required' : 'shortcut_already_pending' };
         }
         if ((this.externalDataReceived || config.confirm || config.method !== 'GET' || config.shareResult) && !await this.approve(config, input, signal)) {

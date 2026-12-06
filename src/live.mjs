@@ -1,4 +1,4 @@
-import { $, cancelActions, endActions, initPanels, recordTranscript, sessionAgent, toolSnapshot } from './panels.mjs';
+import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback } from './audio.mjs';
 import { liveURL, setupMessage } from './protocol.mjs';
 import { collectGrounding, renderGrounding } from './grounding.mjs';
@@ -76,6 +76,7 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false) {
   $('send').disabled = true;
   state(failed ? 'ERROR' : 'STANDBY');
   log(reason);
+  refreshDevicePanel();
 }
 
 function startCapture(current) {
@@ -104,6 +105,7 @@ function startCapture(current) {
   log('[VOICE] Sessão de áudio iniciada com Charon configurada');
   if (current.webSearch) log('[WEB] Google Search habilitado nesta conversa');
   refreshState();
+  refreshDevicePanel();
 }
 
 function handleContent(current, content) {
@@ -248,7 +250,10 @@ $('msg').onkeydown = event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
 });
-initPanels(log, refreshState);
+initPanels(log, refreshState, () => ({
+  geminiConnected: Boolean(session?.ready && session.socket.readyState === WebSocket.OPEN),
+  microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))
+}));
 animate($('orb'), () => ({ phase, level: session?.level ?? 0, output: session?.playback.level ?? 0 }));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => log('[PWA] Falha ao registrar cache offline'));
 log('[CORE] Interface carregada');

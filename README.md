@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.2.4 · Universal iOS Controller
+# JARVIS Mobile 1.3 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -25,6 +25,14 @@ Use **Testar retorno da bateria** para verificar o callback. Se a tela inicial i
 ## Navegação e monitoramento do iPhone
 
 Habilite **Pesquisa na web** e **Abrir página HTTPS** na biblioteca. Para abrir especificamente o app **Safari**, acrescente o bloco correspondente no Atalho. Em **Conectores → Monitoramento do iPhone** há instruções para alertas locais de bateria baixa e conexão Bluetooth do Ultra 9. [Guia de navegação e alertas](docs/device-monitoring.md)
+
+## Meu aparelho
+
+Abra **Meu aparelho · status e arquivos** no JARVIS. O painel mostra o sinal de rede do navegador, se o JARVIS está instalado ou em uma aba, a sessão do Gemini ao vivo e o microfone e a câmera usados pelo JARVIS. O sinal de rede é uma indicação do navegador e pode existir sem acesso à internet. Você também pode perguntar “JARVIS, qual é o seu status?”.
+
+Diga **“JARVIS, abra meus arquivos”** e toque em **Escolher arquivo**, ou use o botão na seção. A prévia é local e aceita imagens de até 8 MB e TXT, Markdown, CSV ou JSON de até 128 KB. Para um trecho de texto, **Revisar trecho para enviar ao Gemini** prepara no chat até 2.500 caracteres para você revisar. A transferência só ocorre ao tocar em **Enviar**. Imagens ficam na prévia local. Use **Limpar prévia** para descartá-la.
+
+O seletor do iOS concede acesso ao item que você escolheu. Não há varredura de pastas, Arquivos, Fotos, processos ou notificações de outros aplicativos. Para bateria e eventos Bluetooth continue usando as automações documentadas e o JARVIS Controller. [Isolamento de arquivos no iOS](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemDetails/FileSystemDetails.html)
 
 ## Câmera no próprio JARVIS
 

@@ -1,5 +1,6 @@
 import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
 import { cameraAvailable, cameraTool, initCamera } from './camera.mjs';
+import { deviceSnapshot, deviceTools, initDevice } from './device.mjs';
 import { Memory } from './memory.mjs';
 import { controllerId } from './controller.mjs';
 import { cancelControllerHandoff, controllerConfig, initController, prepareController } from './controller-panel.mjs';
@@ -20,12 +21,14 @@ let activeAgent;
 let panelReport;
 let refreshController;
 let openCamera;
+let device;
+let readDevice;
 
 function lookup(name) {
   if (configs.has(name)) return configs.get(name);
   if (name === controllerId) return controllerConfig();
   if (name === cameraTool.id && cameraAvailable()) return cameraTool;
-  return undefined;
+  return deviceTools.find(tool => tool.id === name);
 }
 
 function element(tag, text) {
@@ -63,6 +66,8 @@ const messages = {
   handed_off: 'Abertura solicitada ao iOS',
   app_link_handed_off: 'Abertura do link solicitada ao iOS',
   camera_requested: 'Usuário solicitou acesso à câmera local',
+  file_requested: 'Usuário abriu o seletor de arquivos',
+  device_status_read: 'Estado local consultado',
   browser_handed_off: 'Abertura solicitada ao navegador',
   not_authorized: 'Sem autorização',
   invalid_arguments: 'Parâmetros inválidos',
@@ -96,10 +101,11 @@ function approve(config, args, signal, test = false) {
 function handoff(config, report, test = false, callId) {
   if (pending.has(config.id)) return false;
   const camera = config.kind === 'local_camera';
+  const file = config.kind === 'local_file';
   const direct = config.kind === 'app_link';
   const card = element('article');
-  const link = camera ? button('Permitir e abrir câmera', null) : element('a', direct ? 'Confirmar e abrir · ' + config.id : 'Abrir Atalho: ' + config.target);
-  if (!camera) link.href = direct ? config.target : shortcutURL(config.target);
+  const link = camera ? button('Permitir e abrir câmera', null) : file ? button('Escolher arquivo', null) : element('a', direct ? 'Confirmar e abrir · ' + config.id : 'Abrir Atalho: ' + config.target);
+  if (!camera && !file) link.href = direct ? config.target : shortcutURL(config.target);
   if (direct) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -120,11 +126,12 @@ function handoff(config, report, test = false, callId) {
       return;
     }
     launched = true;
-    report(config, { status: camera ? 'camera_requested' : direct ? 'app_link_handed_off' : 'handed_off' }, undefined, test);
+    report(config, { status: camera ? 'camera_requested' : file ? 'file_requested' : direct ? 'app_link_handed_off' : 'handed_off' }, undefined, test);
     if (camera) openCamera();
+    if (file) device.choose();
     setTimeout(remove, 0);
   };
-  card.append(link, element('p', camera ? 'A imagem ficará neste aparelho.' : direct
+  card.append(link, element('p', camera ? 'A imagem ficará neste aparelho.' : file ? 'Escolha o arquivo no seletor do iPhone.' : direct
     ? 'O iOS decide se o link abre o aplicativo ou a página web.'
     : 'O iOS pode pedir confirmação. O resultado do Atalho não retorna ao JARVIS.'), button('Cancelar', remove));
   $('actions').append(card);
@@ -141,7 +148,7 @@ function renderOperations() {
 
 export function sessionAgent(log, updateState) {
   const report = (config, result, duration, test = false) => {
-    const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : config.kind === 'app_link' ? 'LINK' : config.kind === 'local_camera' ? 'CÂMERA' : 'HTTPS';
+    const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : config.kind === 'app_link' ? 'LINK' : config.kind === 'local_camera' ? 'CÂMERA' : config.kind === 'local_file' ? 'ARQUIVOS' : config.kind === 'device_status' ? 'APARELHO' : 'HTTPS';
     const message = messages[result.status] ?? 'Operação encerrada';
     const http = result.httpStatus ? ' · HTTP ' + result.httpStatus : '';
     const elapsed = duration === undefined ? '' : ' · ' + duration + ' ms';
@@ -166,11 +173,13 @@ export function sessionAgent(log, updateState) {
       renderConnectors(report);
     }
     updateState();
+    device?.render();
   };
   panelReport = report;
   renderConnectors(report);
   activeAgent = new Agent({
     lookup,
+    inspect: () => ({ status: 'device_status_read', ...readDevice() }),
     secret: config => credentials.get(config.id),
     approve,
     handoff: (config, input, callId) => config.kind === 'controller'
@@ -197,6 +206,7 @@ export function toolSnapshot() {
   const registered = [...configs.values()].filter(config => config.enabled);
   if (lookup(controllerId)?.kind === 'controller') registered.push(controllerConfig());
   if (lookup(cameraTool.id) === cameraTool) registered.push(cameraTool);
+  registered.push(...deviceTools.filter(tool => lookup(tool.id) === tool));
   return { functions: declarations(registered), revisions: new Map(registered.map(config => [config.id, config.revision])) };
 }
 
@@ -364,11 +374,13 @@ function resetMemoryForm() {
   $('memory-form').reset();
 }
 
-export function initPanels(log, updateState) {
+export function initPanels(log, updateState, connection) {
   announce('connector-status', () => {
     for (const config of connectors.list()) configs.set(config.id, validateConnector(config));
   });
-  openCamera = initCamera(log);
+  readDevice = () => deviceSnapshot(connection());
+  device = initDevice(log, readDevice);
+  openCamera = initCamera(log, device.render);
   sessionAgent(log, updateState);
   refreshController = initController({ report: (...args) => panelReport(...args), hasConflict: () => configs.has(controllerId) });
   try {
@@ -402,7 +414,7 @@ export function initPanels(log, updateState) {
     announce('connector-status', () => {
       const data = new FormData(form);
       const id = data.get('toolId').trim();
-      if (!editingConnector && [controllerId, cameraTool.id].includes(id)) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
+      if (!editingConnector && ([controllerId, cameraTool.id].includes(id) || deviceTools.some(tool => tool.id === id))) throw new Error('Identificador reservado para uma ferramenta do JARVIS.');
       if (!editingConnector && configs.has(id)) throw new Error('Este identificador já está cadastrado.');
       const value = data.get('secret').trim();
       const authHeader = data.get('authHeader').trim();
@@ -457,4 +469,8 @@ export function initPanels(log, updateState) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   announce('memory-status', renderMemories);
+}
+
+export function refreshDevicePanel() {
+  device?.render();
 }

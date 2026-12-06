@@ -10,7 +10,7 @@ export function cameraAvailable() {
   return Boolean(navigator.mediaDevices?.getUserMedia);
 }
 
-export function initCamera(log) {
+export function initCamera(log, onState = () => {}) {
   const get = id => document.getElementById(id);
   const panel = get('camera-panel');
   const video = get('camera-video');
@@ -33,6 +33,7 @@ export function initCamera(log) {
     stream = undefined;
     take.disabled = true;
     video.hidden = true;
+    onState();
   }
 
   function clearPhoto() {
@@ -74,6 +75,7 @@ export function initCamera(log) {
       flip.disabled = false;
       take.disabled = false;
       status.textContent = 'Câmera ativa. Toque em Tirar foto.';
+      onState();
       log('[CÂMERA] Prévia local iniciada');
       for (const track of stream.getVideoTracks()) {
         track.addEventListener('ended', () => {

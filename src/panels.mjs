@@ -54,8 +54,9 @@ const messages = {
   auth_required: 'Credencial da sessão necessária',
   network_or_cors_error: 'Falha de rede ou CORS',
   user_tap_required: 'Aguardando confirmação por toque',
-  shortcut_already_pending: 'O Atalho já aguarda toque',
+  shortcut_already_pending: 'O link já aguarda toque',
   handed_off: 'Abertura solicitada ao iOS',
+  app_link_handed_off: 'Abertura do link solicitada ao iOS',
   browser_handed_off: 'Abertura solicitada ao navegador',
   not_authorized: 'Sem autorização',
   invalid_arguments: 'Parâmetros inválidos',
@@ -86,27 +87,38 @@ function approve(config, args, signal, test = false) {
   });
 }
 
-function handoff(config, report, test = false) {
+function handoff(config, report, test = false, callId) {
   if (pending.has(config.id)) return false;
+  const direct = config.kind === 'app_link';
   const card = element('article');
-  const link = element('a', 'Abrir Atalho: ' + config.target);
-  link.href = shortcutURL(config.target);
+  const link = element('a', direct ? 'Confirmar e abrir · ' + config.id : 'Abrir Atalho: ' + config.target);
+  link.href = direct ? config.target : shortcutURL(config.target);
+  if (direct) {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    card.append(element('p', config.target));
+  }
   function remove() {
     clearTimeout(timer);
-    pending.delete(config.id);
+    if (pending.get(config.id)?.remove === remove) pending.delete(config.id);
     card.remove();
   }
   const timer = setTimeout(remove, 60000);
-  pending.set(config.id, remove);
+  pending.set(config.id, { remove, callId });
+  let launched = false;
   link.onclick = event => {
-    if (configs.get(config.id) !== config) {
+    if (launched || configs.get(config.id) !== config) {
       event.preventDefault();
-    } else {
-      report(config, { status: 'handed_off' }, undefined, test);
+      remove();
+      return;
     }
-    remove();
+    launched = true;
+    report(config, { status: direct ? 'app_link_handed_off' : 'handed_off' }, undefined, test);
+    setTimeout(remove, 0);
   };
-  card.append(link, element('p', 'O iOS pode pedir confirmação. O resultado do Atalho não retorna ao JARVIS.'), button('Cancelar', remove));
+  card.append(link, element('p', direct
+    ? 'O iOS decide se o link abre o aplicativo ou a página web.'
+    : 'O iOS pode pedir confirmação. O resultado do Atalho não retorna ao JARVIS.'), button('Cancelar', remove));
   $('actions').append(card);
   return true;
 }
@@ -121,7 +133,7 @@ function renderOperations() {
 
 export function sessionAgent(log, updateState) {
   const report = (config, result, duration, test = false) => {
-    const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : 'HTTPS';
+    const label = config.kind === 'controller' ? 'iOS' : config.kind === 'shortcut' ? 'ATALHOS' : config.kind === 'app_link' ? 'LINK' : 'HTTPS';
     const message = messages[result.status] ?? 'Operação encerrada';
     const http = result.httpStatus ? ' · HTTP ' + result.httpStatus : '';
     const elapsed = duration === undefined ? '' : ' · ' + duration + ' ms';
@@ -155,7 +167,7 @@ export function sessionAgent(log, updateState) {
     approve,
     handoff: (config, input, callId) => config.kind === 'controller'
       ? prepareController(input, () => lookup(config.id) === config, status => report(config, { status }), callId)
-      : handoff(config, report),
+      : handoff(config, report, false, callId),
     report
   });
   return activeAgent;
@@ -164,12 +176,13 @@ export function sessionAgent(log, updateState) {
 export function cancelActions(ids) {
   activeAgent?.cancel(ids, 'server');
   cancelControllerHandoff(ids);
+  if (Array.isArray(ids)) for (const { callId, remove } of pending.values()) if (ids.includes(callId)) remove();
 }
 
 export function endActions() {
   activeAgent?.cancel();
   cancelControllerHandoff();
-  for (const remove of pending.values()) remove();
+  for (const { remove } of pending.values()) remove();
 }
 
 export function toolSnapshot() {
@@ -188,8 +201,8 @@ function renderConnectors(report) {
     card.append(element('strong', (config.kind === 'shortcut' ? '⌘ ' : '↗ ') + config.id));
     card.append(element('p', config.description));
     const connection = !config.enabled ? 'Desconectado' : state?.verified ? 'Conectado · resposta HTTPS confirmada nesta página' :
-      config.kind === 'shortcut' ? 'Habilitado · depende do iOS' : 'Habilitado · conectividade pendente';
-    card.append(element('p', connection + ' · ' + (config.kind === 'shortcut' ? 'Permissão: toque no link e autorização do iOS.' :
+      config.kind !== 'webhook' ? 'Habilitado · abertura depende do iOS' : 'Habilitado · conectividade pendente';
+    card.append(element('p', connection + ' · ' + (config.kind !== 'webhook' ? 'Permissão: toque no link, com abertura gerenciada pelo iOS.' :
       'Permissão: acesso HTTPS' + (config.authHeader ? ' com credencial da sessão.' : '.'))));
     if (state?.test) card.append(element('p', 'Teste · ' + state.test));
     if (state?.last) card.append(element('p', 'Última operação · ' + state.last));
@@ -217,7 +230,7 @@ function renderConnectors(report) {
 
 async function testConnector(config, report) {
   if (!config.enabled || configs.get(config.id) !== config || testing.has(config.id)) return;
-  if (config.kind === 'shortcut') {
+  if (config.kind !== 'webhook') {
     if (handoff(config, report, true)) report(config, { status: 'user_tap_required' }, undefined, true);
     return;
   }
@@ -254,7 +267,7 @@ function invalidate(id) {
   status.delete(id);
   testing.get(id)?.abort();
   testing.delete(id);
-  pending.get(id)?.();
+  pending.get(id)?.remove();
   // Cancels outstanding approvals and requests before a revoked configuration can be reused.
   activeAgent?.cancel();
 }

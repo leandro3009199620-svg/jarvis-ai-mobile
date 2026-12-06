@@ -1,3 +1,4 @@
+import { revealWindow } from './workspace.mjs';
 import { pageReaderTool, readPublicPage } from './page-reader.mjs';
 import { Agent, declarations, executeWebhook, shortcutURL, validateConnector } from './agent.mjs';
 import { cameraAvailable, cameraTool, initCamera } from './camera.mjs';
@@ -379,6 +380,7 @@ function renderMemories() {
       if (editingMemory === record.id) resetMemoryForm();
       renderMemories();
     })), button('Usar na conversa', () => {
+      revealWindow('chat-window');
       $('msg').value = 'Use esta memória local como contexto: ' + record.title + ' — ' + record.text;
       $('msg').focus();
     }));

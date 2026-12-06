@@ -111,6 +111,29 @@ try {
   await cdp('Page.navigate', { url: origin + route });
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')"));
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  assert.equal(await evaluate("document.querySelectorAll('#workspace > .panel').length"), 8);
+  const mobilePanels = await evaluate(`['#activity-window', '#device-window'].map(selector => {
+    const box = document.querySelector(selector).getBoundingClientRect();
+    return { left: box.left, top: box.top };
+  })`);
+  assert.equal(mobilePanels[0].top, mobilePanels[1].top);
+  assert.ok(mobilePanels[0].left < mobilePanels[1].left);
+  await evaluate(`
+    document.querySelector('#msg').value = 'rascunho';
+    document.querySelector('#chat-window [data-collapse]').click();
+  `);
+  assert.equal(await evaluate("document.querySelector('#chat-content').hidden"), true);
+  await evaluate("document.querySelector('.workspace-header a[href=\"#chat-window\"]').click()");
+  assert.equal(await evaluate("document.querySelector('#chat-content').hidden"), false);
+  assert.equal(await evaluate("document.querySelector('#msg').value"), 'rascunho');
+  await evaluate(`
+    document.querySelector('#msg').value = '';
+    document.querySelector('#chat-window [data-expand]').click();
+  `);
+  assert.equal(await evaluate("document.querySelector('#chat-window').classList.contains('is-expanded')"), true);
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  assert.equal(await evaluate("document.querySelector('#workspace').classList.contains('has-expanded')"), false);
+
   const configure = values => evaluate(`(() => {
     const form = document.querySelector('#connector-form');
     for (const [name, value] of Object.entries(${JSON.stringify(values)})) {
@@ -185,10 +208,13 @@ try {
   await evaluate("live.receive({ toolCallCancellation: { ids: ['camera-1'] } })");
   await until(() => evaluate("document.querySelector('#actions button') === null"));
   assert.equal(await evaluate('cameraRequests.length'), 0);
+  await evaluate("document.querySelector('#camera-window [data-collapse]').click()");
+  assert.equal(await evaluate("document.querySelector('#camera-content').hidden"), true);
   await call('camera-2', 'camera_local', {});
   await until(() => evaluate("document.querySelector('#actions button')?.textContent === 'Permitir e abrir câmera'"));
   await evaluate("document.querySelector('#actions button').click()");
   await until(() => evaluate("!document.querySelector('#camera-capture').disabled"));
+  assert.equal(await evaluate("document.querySelector('#camera-content').hidden"), false);
   assert.equal(await evaluate('cameraRequests[0].audio'), false);
   assert.equal(await evaluate("document.querySelector('#camera-video').srcObject.getAudioTracks().length"), 0);
   await evaluate(`
@@ -307,6 +333,8 @@ try {
   assert.equal(await evaluate("JSON.stringify(localStorage).includes('test-header-value')"), false);
 
   await cdp('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: 2, mobile: true });
+  const columns = await evaluate(`['#activity-window', '#voice-window', '#chat-window'].map(selector => document.querySelector(selector).getBoundingClientRect().left)`);
+  assert.ok(columns[0] < columns[1] && columns[1] < columns[2]);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   await evaluate(`
     document.querySelector('#stop').click();
@@ -355,7 +383,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading, responsive workspace controls, saved key recovery and removal, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

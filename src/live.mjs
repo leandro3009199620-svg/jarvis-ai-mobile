@@ -326,5 +326,27 @@ initPanels(log, refreshState, () => ({
   microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))
 }));
 animate($('orb'), () => ({ phase, level: session?.level ?? 0, output: session?.playback.level ?? 0 }));
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => log('[PWA] Falha ao registrar cache offline'));
+if ('serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker;
+  let requestedUpdate = false;
+  workers.addEventListener('controllerchange', () => {
+    if (requestedUpdate) location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').then(registration => {
+    const update = $('update-app');
+    function showIfWaiting() {
+      update.hidden = !registration.waiting || !workers.controller;
+    }
+    update.onclick = () => {
+      if (!registration.waiting) return;
+      if (session) stop('[PWA] Conversa encerrada para atualizar o JARVIS');
+      requestedUpdate = true;
+      registration.waiting.postMessage({ type: 'ACTIVATE_JARVIS_UPDATE' });
+    };
+    const watch = () => registration.installing?.addEventListener('statechange', showIfWaiting);
+    watch();
+    registration.addEventListener('updatefound', watch);
+    showIfWaiting();
+  }).catch(() => log('[PWA] Falha ao registrar cache offline'));
+}
 log('[CORE] Interface carregada');

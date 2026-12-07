@@ -125,3 +125,10 @@ test('legacy voice search and Google result URLs never request a navigation hand
   assert.deepEqual(results[3].response, { status: 'page_read', source: 'https://www.google.com/', untrustedMessage: 'Conteúdo' });
   assert.equal(results[4].response.status, 'user_tap_required');
 });
+
+test('separates exhausted search quota from page-reading quota', async () => {
+  const signal = new AbortController().signal;
+  const limited = async () => Response.json({ error: { message: 'Quota exceeded' } }, { status: 429 });
+  assert.deepEqual(await readPublicPage(input, 'test-key', signal, limited), { status: 'page_quota' });
+  assert.deepEqual(await searchPublicWeb({ query: 'Google' }, 'test-key', signal, limited), { status: 'search_quota' });
+});

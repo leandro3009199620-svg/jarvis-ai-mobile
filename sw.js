@@ -1,4 +1,4 @@
-const CACHE = 'jarvis-live-v1.5.2';
+const CACHE = 'jarvis-live-v1.5.3';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
   './src/interface.css', './src/workspace.mjs', './src/research-workspace.mjs', './src/live.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',
@@ -11,6 +11,10 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(
     FILES.map(file => new Request(new URL(file, self.registration.scope), { cache: 'reload' }))
   )));
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type === 'ACTIVATE_JARVIS_UPDATE') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event => {

@@ -110,14 +110,15 @@ export function controllerURL(input, receipt, pageURL) {
   const query = new URLSearchParams({
     name: controllerName, input: 'text', text: JSON.stringify({ versao: 1, ...input })
   });
-  if (!receipt) return 'shortcuts://run-shortcut?' + query;
+  if (!receipt) return 'shortcuts://run-shortcut?' + query.toString().replace(/\+/g, '%20');
   const callback = new URL('./index.html', pageURL);
   callback.searchParams.set('jarvis_receipt', receipt);
   for (const [key, outcome] of [['x-success', 'success'], ['x-cancel', 'cancel'], ['x-error', 'error']]) {
     callback.searchParams.set('outcome', outcome);
     query.set(key, callback.href);
   }
-  return 'shortcuts://x-callback-url/run-shortcut?' + query;
+  // Shortcuts interprets literal plus signs in its URL query. Use percent-encoded spaces.
+  return 'shortcuts://x-callback-url/run-shortcut?' + query.toString().replace(/\+/g, '%20');
 }
 
 export function batteryReceipt(search, pending, now = Date.now()) {

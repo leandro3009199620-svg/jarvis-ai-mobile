@@ -138,3 +138,15 @@ test('a custom app link never accepts a replacement URL from the model', async (
   assert.equal((await agent.handle([{ ...call, id: 'valid', args: {} }], revisions))[0].response.status, 'user_tap_required');
   assert.equal(launches, 1);
 });
+
+test('Apple Shortcuts receives percent-encoded spaces and preserves literal plus signs', () => {
+  const input = { comando: 'notes', texto: 'C++ e iPhone' };
+  for (const receiptId of [null, receipt]) {
+    const raw = controllerURL(input, receiptId, page);
+    assert.match(raw, /name=JARVIS%20Controller(?:&|$)/);
+    assert.doesNotMatch(raw, /JARVIS\+Controller/);
+    const parameters = Object.fromEntries(new URL(raw).search.slice(1).split('&').map(pair => pair.split('=').map(decodeURIComponent)));
+    assert.equal(parameters.name, 'JARVIS Controller');
+    assert.equal(JSON.parse(parameters.text).texto, input.texto);
+  }
+});

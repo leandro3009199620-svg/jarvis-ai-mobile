@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.5.2 · Universal iOS Controller
+# JARVIS Mobile 1.5.3 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -20,7 +20,7 @@ O código público do Rose para Windows coloca componentes de interface dentro d
 
 Em **Conexão Gemini · Charon**, digite sua chave API e toque em **Salvar chave neste iPhone**. Da próxima vez, toque em **Iniciar conversa** com o campo vazio. Abra o mesmo endereço e a mesma instalação do JARVIS. Para remover a cópia local, toque em **Apagar chave salva**. Tokens temporários e credenciais dos conectores não são salvos por este recurso.
 
-A chave fica criptografada no IndexedDB com uma chave de criptografia não exportável. O próprio site consegue recuperá-la automaticamente e scripts da mesma origem também podem usar esse armazenamento. Use apenas no seu aparelho pessoal e em uma origem confiável. O Safari pode apagar a cópia ao limpar os dados do site. A PWA instalada e uma aba do Safari podem manter dados separados. Nenhum segredo é colocado no Git ou nos arquivos publicados.
+A chave fica criptografada no IndexedDB com uma chave de criptografia não exportável. O próprio site consegue recuperá-la automaticamente e scripts da mesma origem também podem usar esse armazenamento. Use apenas no seu aparelho pessoal e em uma origem confiável. O Safari pode apagar a cópia ao limpar os dados do site. A PWA instalada e uma aba do Safari podem manter dados separados. Nenhum segredo é colocado no Git ou nos arquivos publicados. Se aparecer **Atualizar JARVIS** no cabeçalho, use o botão para carregar uma nova versão sem apagar os dados locais.
 
 ## Perguntar sobre clima e assuntos atuais
 
@@ -30,7 +30,7 @@ O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do
 
 ## Pesquisa por voz na própria interface
 
-Peça “JARVIS, pesquise a previsão do tempo em São Paulo”. A busca integrada do Gemini Live e a ferramenta Pesquisa na web do Controller mostram o resultado na **Mesa de pesquisa**, com resposta, fontes e andamento. A ferramenta do Controller e o leitor usam uma chave API pessoal para a chamada de pesquisa. O projeto Gemini precisa ter acesso ao Google Search, que pode consumir cota ou gerar cobrança. Quando o provedor não retorna conteúdo verificável, a Mesa mostra o erro sem abrir o navegador.
+Peça “JARVIS, pesquise a previsão do tempo em São Paulo”. A busca integrada do Gemini Live e a ferramenta Pesquisa na web do Controller mostram o resultado na **Mesa de pesquisa**, com resposta, fontes e andamento. A ferramenta do Controller e o leitor usam uma chave API pessoal para a chamada de pesquisa. O projeto Gemini precisa ter acesso ao Google Search, que pode consumir cota ou gerar cobrança. Quando o provedor não retorna conteúdo verificável, a Mesa mostra o erro sem abrir o navegador. Se aparecer **HTTP 429**, confira a cota do seu projeto no [Google AI Studio](https://aistudio.google.com/rate-limit).
 
 ## Ler o conteúdo de uma página
 

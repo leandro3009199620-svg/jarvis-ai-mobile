@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.9.1 · Universal iOS Controller
+# JARVIS Mobile 1.10 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -28,6 +28,10 @@ Em **Conexão da IA**, marque **Pesquisar na web durante a conversa** antes de i
 
 O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
 
+## Conectar pelo servidor do JARVIS
+
+O modo **Servidor do JARVIS** permite usar Gemini Live com Charon sem colar a chave Gemini no iPhone. A chave fica no servidor. Você pode salvar o pareamento do servidor neste aparelho para obter automaticamente um token temporário a cada nova sessão. [Publicar e parear o servidor privado](server/README.md)
+
 ## Diagnosticar a conexão Gemini Live
 
 1. Em **Ajustes → Conexão da IA**, escolha **Gemini 4 Live** (padrão), **Gemini 3.8 Live** ou **Gemini 3.1 Flash Live Preview**. Para um identificador específico, use **Outro modelo Live**. A configuração da voz Charon é a mesma em todos.
@@ -44,7 +48,7 @@ O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do
 
 As reconexões Live usam até quatro tentativas consecutivas com atraso exponencial e pequena variação. A mesma instância da PWA aguarda o fechamento do socket anterior antes de abrir outro. Quando o Gemini disponibiliza um handle válido, o JARVIS tenta retomar a sessão. O handle fica em memória e é descartado ao encerrar. Uma chave API pode iniciar uma nova sessão se não houver handle. Uma nova sessão não tem o contexto da anterior no servidor. Solicitações pendentes são canceladas localmente e a execução de ferramentas não é reenviada pelo JARVIS. O envio de PCM para após uma pausa de aproximadamente um segundo e volta quando há voz detectada.
 
-Com uma chave API pessoal, se o Gemini confirmar limite de uso no `gemini-4-live` ou informar que o modelo está inacessível, o JARVIS tenta o `gemini-3.8-live` uma vez por conversa e registra a troca em **Atividade**. A voz Charon e as ferramentas habilitadas continuam disponíveis. A troca abre uma nova sessão de voz, então o contexto anterior fica na interface e ações pendentes precisam ser solicitadas novamente, se ainda forem necessárias. O modelo configurado é usado outra vez quando você inicia uma nova conversa. Falhas de rede continuam usando a reconexão no mesmo modelo. Chaves inválidas, tokens temporários e o botão de diagnóstico não acionam a troca. O limite associado ao projeto Google ainda pode afetar os dois modelos.
+Com uma chave API pessoal, se o Gemini confirmar limite de uso no `gemini-4-live` ou informar que o modelo está inacessível, o JARVIS tenta o `gemini-3.8-live` uma vez por conversa e registra a troca em **Atividade**. A voz Charon e as ferramentas habilitadas continuam disponíveis. A troca abre uma nova sessão de voz, então o contexto anterior fica na interface e ações pendentes precisam ser solicitadas novamente, se ainda forem necessárias. O modelo configurado é usado outra vez quando você inicia uma nova conversa. Falhas de rede continuam usando a reconexão no mesmo modelo. Chaves inválidas, tokens temporários inseridos à mão e o botão de diagnóstico não acionam a troca. O modo servidor pode obter um novo token para a troca de modelo. O limite associado ao projeto Google ainda pode afetar os dois modelos.
 
 O shell usa um cache versionado por endereço da PWA. Se **Atualizar JARVIS** aparecer, toque nele para ativar a atualização e recarregar sem apagar a memória local. Anote o código e a descrição em **Atividade** ao investigar falhas. Credenciais e handles são ocultados nos diagnósticos.
 

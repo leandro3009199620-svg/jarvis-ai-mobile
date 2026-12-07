@@ -1,0 +1,11 @@
+name = "jarvis-live-token"
+main = "worker.mjs"
+compatibility_date = "2026-12-07"
+
+[vars]
+APP_ORIGIN = "https://leandro3009199620-svg.github.io"
+
+[[ratelimits]]
+name = "TOKEN_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }

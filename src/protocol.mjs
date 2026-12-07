@@ -2,7 +2,8 @@ export function liveURL(credential, mode) {
   const ephemeral = mode === 'token';
   const method = ephemeral ? 'BidiGenerateContentConstrained' : 'BidiGenerateContent';
   const query = new URLSearchParams({ [ephemeral ? 'access_token' : 'key']: credential });
-  return 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.' + method + '?' + query;
+  const version = ephemeral ? 'v1alpha' : 'v1beta';
+  return 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + version + '.GenerativeService.' + method + '?' + query;
 }
 
 export function setupMessage(model, functions, webSearch = false, { resumption = false, resumeHandle = '' } = {}) {

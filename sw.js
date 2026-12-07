@@ -1,7 +1,8 @@
-const CACHE = 'jarvis-live-v1.5.3';
+const scopeCache = 'jarvis-live:' + self.registration.scope + ':';
+const CACHE = scopeCache + 'v1.6';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
-  './src/interface.css', './src/workspace.mjs', './src/research-workspace.mjs', './src/live.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',
+  './src/interface.css', './src/workspace.mjs', './src/research-workspace.mjs', './src/live.mjs', './src/live-transport.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',
   './src/controller.mjs', './src/controller-panel.mjs', './src/agent.mjs', './src/memory.mjs', './src/panels.mjs'
 ];
 const urls = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
@@ -19,7 +20,7 @@ self.addEventListener('message', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(key => key.startsWith('jarvis-live-') && key !== CACHE).map(key => caches.delete(key))
+    keys.filter(key => key.startsWith(scopeCache) && key !== CACHE).map(key => caches.delete(key))
   )).then(() => self.clients.claim()));
 });
 

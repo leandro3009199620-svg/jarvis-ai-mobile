@@ -191,7 +191,7 @@ export class Agent {
     }
     if (response.untrustedMessage) this.externalDataReceived = true;
     this.report(operationConfig, response, Math.round(performance.now() - start));
-    const { grounding, ...toolResult } = response;
+    const { grounding, diagnostic, ...toolResult } = response;
     if (signal.reason !== 'server') return { id, name, response: toolResult };
     return null;
   }

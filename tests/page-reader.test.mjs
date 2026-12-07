@@ -41,7 +41,7 @@ test('fails closed for provider errors, missing retrieval and paywalls', async (
   const signal = new AbortController().signal;
   assert.deepEqual(await readPublicPage(input, 'test-key', signal, async () => good('URL_RETRIEVAL_STATUS_PAYWALL')), { status: 'page_paywall' });
   assert.deepEqual(await readPublicPage(input, 'test-key', signal, async () => Response.json({ candidates: [{ content: { parts: [{ text: 'Unverified' }] } }] })), { status: 'page_unreadable' });
-  assert.deepEqual(await readPublicPage(input, 'test-key', signal, async () => new Response('', { status: 429 })), { status: 'page_quota' });
+  assert.deepEqual(await readPublicPage(input, 'test-key', signal, async () => new Response('', { status: 429 })), { status: 'page_quota', diagnostic: 'HTTP 429 · O serviço recusou a solicitação por limite de uso.' });
 });
 
 test('page reader is a confirmed tool and refuses superseded permissions', async () => {
@@ -129,6 +129,17 @@ test('legacy voice search and Google result URLs never request a navigation hand
 test('separates exhausted search quota from page-reading quota', async () => {
   const signal = new AbortController().signal;
   const limited = async () => Response.json({ error: { message: 'Quota exceeded' } }, { status: 429 });
-  assert.deepEqual(await readPublicPage(input, 'test-key', signal, limited), { status: 'page_quota' });
-  assert.deepEqual(await searchPublicWeb({ query: 'Google' }, 'test-key', signal, limited), { status: 'search_quota' });
+  assert.deepEqual(await readPublicPage(input, 'test-key', signal, limited), { status: 'page_quota', diagnostic: 'HTTP 429 · Quota exceeded' });
+  assert.deepEqual(await searchPublicWeb({ query: 'Google' }, 'test-key', signal, limited), { status: 'search_quota', diagnostic: 'HTTP 429 · Quota exceeded' });
+});
+
+
+test('reports 503 independently of quota and removes the API key', async () => {
+  const unavailable = async () => Response.json({
+    error: { status: 'UNAVAILABLE', message: 'Try again later, key=test-key' }
+  }, { status: 503 });
+  const result = await readPublicPage(input, 'test-key', new AbortController().signal, unavailable);
+  assert.deepEqual(result, {
+    status: 'page_unavailable', diagnostic: 'HTTP 503 UNAVAILABLE · Try again later, key=[oculto]'
+  });
 });

@@ -1,8 +1,6 @@
 import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
 import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
-import { controllerId } from './controller.mjs';
-import { createDeepSeekChat } from './deepseek.mjs';
 import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
 import { pcm, Playback, SilenceGate } from './audio.mjs';
@@ -14,12 +12,6 @@ const credentials = initCredentials();
 const socketSlot = new SocketSlot();
 let session;
 let diagnostic;
-let deepseek;
-let deepseekProbe;
-let dictation;
-let utterance;
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const webCommands = new Set(['web_open', 'web_search']);
 let phase = 'STANDBY';
 const labels = {
   STANDBY: 'STANDBY', CONNECTING: 'CONECTANDO', LISTENING: 'ESCUTANDO',
@@ -43,6 +35,27 @@ function state(value) {
   phase = value;
   if ($('status').textContent !== labels[value]) $('status').textContent = labels[value];
 }
+
+function openConnectionSettings() {
+  revealWindow('settings-window', { scroll: true });
+  $('settings').open = true;
+}
+
+function connectionDetail(message = '', settings = false) {
+  const detail = $('connection-detail');
+  detail.textContent = message;
+  detail.hidden = !message;
+  $('connection-settings').hidden = !settings;
+}
+
+function rejectionMessage(failure, mode = 'key') {
+  if (!failure.invalidKey) return failure.label;
+  const advice = mode === 'token' ? 'Emita um novo token Gemini Live.' :
+    'Cole uma chave válida do Google AI Studio. Se salvou uma chave incorreta, substitua-a em Ajustes.';
+  return 'O Gemini recusou a credencial. ' + advice + ' ' + failure.label;
+}
+
+$('connection-settings').onclick = openConnectionSettings;
 
 function refreshState() {
   const current = session;
@@ -72,7 +85,7 @@ function send(current, data) {
   if (session === current && current.transport?.ready) current.transport.send(data);
 }
 
-function stop(reason = '[CORE] Sessão encerrada', failed = false) {
+function stop(reason = '[CORE] Sessão encerrada', failed = false, detail = reason) {
   const current = session;
   session = undefined;
   endActions();
@@ -96,12 +109,14 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false) {
   $('send').disabled = true;
   $('read-link').disabled = true;
   state(failed ? 'ERROR' : 'STANDBY');
+  connectionDetail(failed ? detail : '', failed);
   log(reason);
   refreshDevicePanel();
 }
 
 function startCapture(current, resumed) {
   current.ready = true;
+  connectionDetail();
   if (!current.processor) {
     $('settings').open = false;
     $('dialog').textContent = '';
@@ -222,239 +237,40 @@ function receive(current, message, socket) {
   if (message.serverContent && current.ready) handleContent(current, message.serverContent);
 }
 
-const provider = $('ai-provider');
-
-function updateDeepSeekControls() {
-  const busy = Boolean(deepseek?.pending || deepseekProbe);
-  $('start').disabled = Boolean(deepseek || deepseekProbe);
-  $('stop').disabled = !deepseek && !deepseekProbe;
-  $('send').disabled = !deepseek || busy;
-  $('read-link').disabled = true;
-  $('deepseek-talk').disabled = !deepseek || busy || Boolean(dictation) || !SpeechRecognition;
-  $('deepseek-speak').disabled = !deepseek?.lastAnswer || busy || Boolean(dictation) || !window.speechSynthesis;
-  $('deepseek-test').disabled = Boolean(deepseek || deepseekProbe);
-  $('deepseek-key').disabled = $('deepseek-model').disabled = Boolean(deepseek || deepseekProbe);
-}
-
-function closeDeepSeek() {
-  if (deepseek) endActions();
-  const speech = dictation;
-  dictation = undefined;
-  speech?.abort();
-  if (utterance) window.speechSynthesis.cancel();
-  utterance = undefined;
-  deepseek?.controller.abort();
-  deepseekProbe?.abort();
-  deepseek = deepseekProbe = undefined;
-  $('deepseek-key').value = '';
-  $('deepseek-status').textContent = '';
-  updateDeepSeekControls();
-  state('STANDBY');
-}
-
-function configureProvider() {
-  if (session) stop('[CORE] Sessão Gemini encerrada ao trocar de provedor');
-  if (diagnostic) endDiagnostic('Teste Gemini encerrado ao trocar de provedor.');
-  if (provider.value === 'gemini') closeDeepSeek();
-  renderProvider();
-}
-
-function renderProvider() {
-  const useDeepSeek = provider.value === 'deepseek';
-  $('settings').hidden = useDeepSeek;
-  $('deepseek-settings').hidden = !useDeepSeek;
-  $('deepseek-voice').hidden = !useDeepSeek;
-  $('voice-provider-badge').textContent = useDeepSeek ? 'DEEPSEEK' : 'CHARON';
-  $('voice-title').textContent = useDeepSeek ? 'Núcleo de conversa' : 'Núcleo de voz';
-  $('start').textContent = 'Iniciar conversa';
-  if (useDeepSeek) updateDeepSeekControls();
-}
-provider.onchange = configureProvider;
-renderProvider();
-window.addEventListener('pageshow', renderProvider);
-
-function readDeepSeekKey() {
-  const credential = $('deepseek-key').value.trim();
-  if (credential && !credential.startsWith('AIza')) return credential;
-  $('deepseek-status').textContent = credential
-    ? 'Esta chave é do Google. Cole a chave da plataforma DeepSeek.'
-    : 'Informe sua chave API DeepSeek.';
-  revealWindow('settings-window', { scroll: true });
-  $('deepseek-key').focus();
-  return null;
-}
-
-function startDeepSeek() {
-  if (deepseek || deepseekProbe) return;
-  const credential = readDeepSeekKey();
-  if (!credential) return;
-  const { functions, revisions } = toolSnapshot();
-  const available = functions.filter(tool => tool.name !== controllerId ||
-    tool.parameters.properties.comando.enum.some(command => !webCommands.has(command))).map(tool => {
-    if (tool.name !== controllerId) return tool;
-    const command = tool.parameters.properties.comando;
-    command.enum = command.enum.filter(value => !webCommands.has(value));
-    return tool;
-  });
-  const agent = sessionAgent(log, () => {
-    if (deepseek?.agent.busy) state('EXECUTING');
-  }, () => '', () => {});
-  const client = createDeepSeekChat(credential, $('deepseek-model').value, fetch, {
-    functions: available,
-    execute: calls => agent.handle(calls.filter(call =>
-      available.some(tool => tool.name === call.name) &&
-      (call.name !== controllerId || !webCommands.has(call.args?.comando))), revisions)
-  });
-  deepseek = { credential, client, agent, controller: new AbortController(), pending: false };
-  $('dialog').textContent = 'DeepSeek';
-  $('deepseek-status').textContent = SpeechRecognition ? 'Fale ou escreva para iniciar.' :
-    'Use o teclado ou o ditado do iPhone para escrever no chat.';
-  updateDeepSeekControls();
-  state('STANDBY');
-  revealWindow('chat-window', { scroll: true });
-}
-
-$('deepseek-test').onclick = async () => {
-  if (provider.value !== 'deepseek' || deepseek || deepseekProbe) return;
-  const credential = readDeepSeekKey();
-  if (!credential) return;
-  const client = createDeepSeekChat(credential, $('deepseek-model').value);
-  const probe = deepseekProbe = new AbortController();
-  updateDeepSeekControls();
-  $('deepseek-status').textContent = 'Aguardando resposta do DeepSeek…';
-  try {
-    await client.test(probe.signal);
-    if (deepseekProbe !== probe) return;
-    $('deepseek-status').textContent = 'Conexão confirmada pelo DeepSeek.';
-    log('[DEEPSEEK] Teste de conexão confirmado');
-  } catch (error) {
-    if (deepseekProbe !== probe) return;
-    $('deepseek-status').textContent = safeDiagnostic(error.message, [credential]);
-    log('[DEEPSEEK] ' + $('deepseek-status').textContent);
-  } finally {
-    if (deepseekProbe === probe) {
-      deepseekProbe = undefined;
-      updateDeepSeekControls();
-    }
-  }
-};
-
-function speakDeepSeek(current) {
-  if (!current.lastAnswer || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') return;
-  window.speechSynthesis.cancel();
-  const voice = utterance = new SpeechSynthesisUtterance(current.lastAnswer);
-  voice.lang = 'pt-BR';
-  voice.onstart = () => { if (utterance === voice) state('SPEAKING'); };
-  voice.onend = () => {
-    if (utterance !== voice) return;
-    utterance = undefined;
-    if (!current.pending && !dictation) state('STANDBY');
-  };
-  voice.onerror = () => {
-    if (utterance !== voice) return;
-    voice.onend();
-    $('deepseek-status').textContent = 'Leitura indisponível. A resposta está em Conversa.';
-  };
-  window.speechSynthesis.speak(voice);
-}
-
-$('deepseek-speak').onclick = () => { if (deepseek) speakDeepSeek(deepseek); };
-$('deepseek-talk').onclick = () => {
-  const current = deepseek;
-  if (!current || current.pending || dictation || !SpeechRecognition) return;
-  const speech = dictation = new SpeechRecognition();
-  speech.lang = 'pt-BR';
-  speech.onstart = () => { if (dictation === speech) state('LISTENING'); };
-  speech.onend = () => {
-    if (dictation !== speech) return;
-    dictation = undefined;
-    updateDeepSeekControls();
-    if (!current.pending) state('STANDBY');
-  };
-  speech.onerror = () => {
-    if (dictation === speech) $('deepseek-status').textContent = 'Não consegui usar o ditado. Você pode escrever em Conversa.';
-  };
-  speech.onresult = event => {
-    if (dictation !== speech) return;
-    const text = event.results[event.resultIndex]?.[0]?.transcript?.trim();
-    if (text) void submitDeepSeek(text, true);
-  };
-  try {
-    if (utterance) {
-      utterance = undefined;
-      window.speechSynthesis.cancel();
-    }
-    speech.start();
-    updateDeepSeekControls();
-  } catch {
-    speech.onend();
-    $('deepseek-status').textContent = 'O reconhecimento de voz está indisponível. Use o chat ou o ditado do teclado.';
-  }
-};
-
-async function submitDeepSeek(text, speak = false) {
-  const current = deepseek;
-  if (!current || current.pending || !text) return;
-  const signal = current.controller.signal;
-  current.pending = true;
-  updateDeepSeekControls();
-  state('PROCESSING');
-  $('deepseek-status').textContent = 'Aguardando resposta do DeepSeek…';
-  try {
-    const answer = await current.client.reply(text, signal);
-    if (deepseek !== current) return;
-    if ($('msg').value.trim() === text) $('msg').value = '';
-    transcript(current, 'Você', text);
-    transcript(current, 'Jarvis · DeepSeek', answer);
-    current.lastAnswer = answer;
-    $('deepseek-status').textContent = 'Última resposta recebida do DeepSeek.';
-    state('STANDBY');
-    log('[DEEPSEEK] Resposta recebida');
-    if (speak) speakDeepSeek(current);
-  } catch (error) {
-    if (deepseek !== current) return;
-    const message = safeDiagnostic(error.message, [current.credential]);
-    $('deepseek-status').textContent = message;
-    transcript(current, 'DeepSeek', message, { searched: true, sources: new Map() });
-    state('ERROR');
-    log('[DEEPSEEK] ' + message);
-  } finally {
-    if (deepseek === current) {
-      current.pending = false;
-      updateDeepSeekControls();
-    }
-  }
-}
-
 function geminiCredentialError(credential, mode = 'key') {
   if (mode === 'key' && credential.startsWith('sk-')) {
-    return 'O Gemini usa uma chave do Google AI Studio. Para uma chave DeepSeek, selecione DeepSeek em Provedor.';
+    return 'Chave incompatível com o Gemini. Use uma chave API do Google AI Studio.';
   }
   return '';
 }
 
 $('start').onclick = async () => {
-  if (provider.value === 'deepseek') return startDeepSeek();
   if (session || diagnostic) return;
   const credential = $('key').value.trim();
   const model = selectedModel();
+  const validModel = /^gemini-[\w.-]+$/i.test(model);
   const mode = $('credential-mode').value;
   const webSearch = $('web-search').checked;
   const credentialError = geminiCredentialError(credential, mode);
   if (credentialError) {
     $('diagnostic-status').textContent = credentialError;
-    revealWindow('settings-window', { scroll: true });
-    $('settings').open = true;
+    connectionDetail(credentialError, true);
+    state('ERROR');
+    openConnectionSettings();
     return;
   }
-  if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !/^[\w.-]+$/.test(model)) {
-    revealWindow('settings-window', { scroll: true });
-    $('settings').open = true;
-    log('[CORE] Informe a credencial e um identificador de modelo válido');
+  if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !validModel) {
+    const message = validModel ? 'Informe sua credencial Gemini em Ajustes.' : 'Selecione um modelo Gemini Live válido.';
+    connectionDetail(message, true);
+    state('ERROR');
+    openConnectionSettings();
+    log('[CORE] ' + message);
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    log('[INPUT] Microfone indisponível. Abra em HTTPS no Safari');
+    const message = 'Microfone indisponível. Abra em HTTPS no Safari.';
+    connectionDetail(message);
+    log('[INPUT] ' + message);
     state('ERROR');
     return;
   }
@@ -466,6 +282,7 @@ $('start').onclick = async () => {
     level: 0, processing: false, ready: false
   };
   session = current;
+  connectionDetail();
   $('start').disabled = true;
   $('live-diagnose').disabled = true;
   $('stop').disabled = false;
@@ -486,8 +303,7 @@ $('start').onclick = async () => {
       if (error) {
         $('diagnostic-status').textContent = error;
         stop('[CORE] ' + error, true);
-        revealWindow('settings-window', { scroll: true });
-        $('settings').open = true;
+        openConnectionSettings();
         return;
       }
       current.credential = saved;
@@ -508,7 +324,7 @@ $('start').onclick = async () => {
       onMessage: (message, socket) => receive(current, message, socket),
       onRetry: () => reconnect(current),
       onStop: failure => {
-        if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000);
+        if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000, rejectionMessage(failure, mode));
       }
     });
     current.transport.start();
@@ -529,13 +345,13 @@ function endDiagnostic(message) {
 }
 
 $('live-diagnose').onclick = async () => {
-  if (provider.value !== 'gemini' || session || diagnostic) return;
+  if (session || diagnostic) return;
   if ($('credential-mode').value === 'token') {
     $('diagnostic-status').textContent = 'Use Chave API pessoal no diagnóstico. Um teste poderia consumir o token Live.';
     return;
   }
   const model = selectedModel();
-  if (!/^[\w.-]+$/.test(model)) {
+  if (!/^gemini-[\w.-]+$/i.test(model)) {
     $('diagnostic-status').textContent = 'Informe um modelo Live válido.';
     return;
   }
@@ -557,17 +373,18 @@ $('live-diagnose').onclick = async () => {
   probe.transport = new LiveTransport({
     slot: socketSlot, getCredential: () => probe.key, model, mode: 'key', functions,
     webSearch: $('web-search').checked, log, diagnostic: true,
-    onReady: () => endDiagnostic('Setup confirmado para ' + model + ' com Charon. Nenhum áudio foi enviado.'),
+    onReady: () => {
+      connectionDetail();
+      state('STANDBY');
+      endDiagnostic('Setup confirmado para ' + model + ' com Charon. Nenhum áudio foi enviado.');
+    },
     onMessage: () => {},
-    onStop: failure => endDiagnostic(failure.label)
+    onStop: failure => endDiagnostic(rejectionMessage(failure))
   });
   probe.transport.start();
 };
 
-$('stop').onclick = () => {
-  if (provider.value === 'deepseek') closeDeepSeek();
-  else stop();
-};
+$('stop').onclick = () => stop();
 function displayPage(current, result, isSearch = false) {
   if (result.status === 'started' || result.status === 'page_fetching') {
     showResearch({ status: isSearch ? 'searching' : result.status === 'started' ? 'confirming' : 'reading' });
@@ -585,10 +402,6 @@ function displayPage(current, result, isSearch = false) {
 async function submitMessage(forceRead = false) {
   const current = session;
   const text = $('msg').value.trim();
-  if (provider.value === 'deepseek') {
-    if (!forceRead) await submitDeepSeek(text);
-    return;
-  }
   if (!current?.ready || current.agent.busy || !text) return;
   const page = pageFromMessage(text, { force: forceRead });
   if (page?.error || (page?.args && !current.revisions.has(pageReaderTool.id)) || (page?.search && !current.webSearch)) {
@@ -625,7 +438,6 @@ $('msg').onkeydown = event => {
   if (event.key === 'Enter' && !event.isComposing) $('send').click();
 };
 function closeInBackground() {
-  if (provider.value === 'deepseek') closeDeepSeek();
   if (session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
   if (diagnostic) endDiagnostic('Teste encerrado ao sair da tela.');
 }
@@ -653,7 +465,6 @@ if ('serviceWorker' in navigator) {
       if (!registration.waiting) return;
       if (session) stop('[PWA] Conversa encerrada para atualizar o JARVIS');
       if (diagnostic) endDiagnostic('Teste encerrado para atualizar o JARVIS.');
-      if (provider.value === 'deepseek') closeDeepSeek();
       requestedUpdate = true;
       registration.waiting.postMessage({ type: 'ACTIVATE_JARVIS_UPDATE' });
     };

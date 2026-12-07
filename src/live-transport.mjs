@@ -25,6 +25,7 @@ export function liveFailure({ code, status, reason, source = 'WS' }, secrets = [
   const fallback = {
     1000: 'Conexão encerrada normalmente.',
     1006: 'Conexão interrompida sem motivo informado pelo servidor.',
+    1007: 'O servidor rejeitou os dados da sessão.',
     1008: 'O servidor rejeitou a sessão por política ou configuração.',
     1011: 'Erro interno do servidor.',
     503: 'Serviço temporariamente indisponível.',
@@ -32,8 +33,10 @@ export function liveFailure({ code, status, reason, source = 'WS' }, secrets = [
   };
   const transient = quota || [1006, 1011, 1012, 1013, 429, 500, 502, 503, 504].includes(codeValue) ||
     ['UNAVAILABLE', 'INTERNAL', 'ABORTED'].includes(tag) || source === 'TIMEOUT';
+  const invalidKey = codeValue === 401 || ['UNAUTHENTICATED', 'API_KEY_INVALID'].includes(tag) ||
+    /api key (?:is )?(?:not valid|invalid|expired|leaked)|invalid api key/i.test(text);
   return {
-    code: codeValue, quota, transient,
+    code: codeValue, quota, transient: transient && !invalidKey, invalidKey,
     label: [source, codeValue, tag].filter(Boolean).join(' ') + ' · ' + (text || fallback[codeValue] || 'O serviço não forneceu uma descrição.')
   };
 }
@@ -198,7 +201,7 @@ export class LiveTransport {
   }
 
   fail(failure, goAway = false) {
-    const canRetry = !this.diagnostic && (this.mode === 'key' || this.handle) &&
+    const canRetry = !this.diagnostic && !failure.invalidKey && (this.mode === 'key' || this.handle) &&
       (failure.transient || goAway) && this.attempt < 4;
     if (!canRetry) {
       this.stop();

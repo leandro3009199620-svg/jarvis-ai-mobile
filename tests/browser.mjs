@@ -91,32 +91,6 @@ try {
 
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
-    const fetchReal = window.fetch.bind(window);
-    window.deepSeekRequests = [];
-    window.Spoken = [];
-    window.SpeechRecognition = class {
-      start() {
-        this.onstart();
-        this.onresult({ resultIndex: 0, results: [[{ transcript: 'Consulte o aparelho' }]] });
-        this.onend();
-      }
-    };
-    Object.defineProperty(window, 'speechSynthesis', { value: {
-      cancel() {},
-      speak(utterance) { window.Spoken.push(utterance.text); utterance.onstart(); utterance.onend(); }
-    } });
-    window.fetch = (url, options) => {
-      if (url !== 'https://api.deepseek.com/chat/completions') return fetchReal(url, options);
-      const body = JSON.parse(options.body);
-      deepSeekRequests.push(body);
-      if (options.headers.Authorization !== 'Bearer deepseek-test-key') return Promise.resolve(new Response('', { status: 401 }));
-      const prompt = body.messages.at(-1);
-      const message = prompt.role === 'tool' ? { content: 'Estado consultado pelo DeepSeek.' } :
-        prompt.content === 'Consulte o aparelho' ? { tool_calls: [{
-          id: 'device-call', type: 'function', function: { name: 'device_status', arguments: '{}' }
-        }] } : { content: 'Resposta pelo DeepSeek.' };
-      return Promise.resolve(Response.json({ choices: [{ message }] }));
-    };
     window.framesSent = [];
     window.WebSocket = class {
       static OPEN = 1;
@@ -131,7 +105,13 @@ try {
         const message = JSON.parse(raw);
         if (message.realtimeInput?.audio) return;
         framesSent.push(message);
-        if (message.setup) queueMicrotask(() => this.receive({ setupComplete: {} }));
+        if (message.setup) queueMicrotask(() => {
+          if (window.rejectGeminiKey) {
+            window.rejectGeminiKey = false;
+            this.readyState = 3;
+            this.onclose({ code: 1007, reason: 'API key not valid. Please pass a valid API key. sample-invalid-key' });
+          } else this.receive({ setupComplete: {} });
+        });
       }
       receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
       close() { this.readyState = 3; }
@@ -164,55 +144,19 @@ try {
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   assert.equal(await evaluate("document.querySelector('#workspace').classList.contains('has-expanded')"), false);
 
-  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length > 0"), true);
-  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length"), 0);
+  assert.equal(await evaluate("document.querySelector('#ai-provider') === null"), true);
   await evaluate(`
-    document.querySelector('#key').value = 'sk-example-deepseek';
-    document.querySelector('#credential-save').click();
-    document.querySelector('#live-diagnose').click();
-  `);
-  await until(() => evaluate("document.querySelector('#diagnostic-status').textContent.includes('Google AI Studio')"));
-  assert.match(await evaluate("document.querySelector('#credential-status').textContent"), /não pode ser salva/);
-  assert.equal(await evaluate('framesSent.length'), 0);
-  await evaluate(`
-    var provider = document.querySelector('#ai-provider');
-    provider.value = 'deepseek';
-    provider.dispatchEvent(new Event('change'));
-    document.querySelector('#deepseek-key').value = 'AIza-example-gemini';
-    document.querySelector('#deepseek-test').click();
-    document.querySelector('#live-diagnose').click();
-  `);
-  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length"), 0);
-  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length > 0"), true);
-  assert.match(await evaluate("document.querySelector('#deepseek-status').textContent"), /chave é do Google/);
-  assert.equal(await evaluate('framesSent.length + deepSeekRequests.length'), 0);
-  await evaluate(`
-    document.querySelector('#deepseek-key').value = 'deepseek-test-key';
-    document.querySelector('#deepseek-test').click();
-  `);
-  await until(() => evaluate("document.querySelector('#deepseek-status').textContent.includes('Conexão confirmada')"));
-  await evaluate(`
+    document.querySelector('#key').value = 'sample-invalid-key';
+    window.rejectGeminiKey = true;
     document.querySelector('#start').click();
-    document.querySelector('#msg').value = 'Olá, Jarvis';
-    document.querySelector('#send').click();
   `);
-  await until(() => evaluate("document.querySelector('#dialog').textContent.includes('Resposta pelo DeepSeek.')"));
-  assert.equal(await evaluate('deepSeekRequests[1].messages.at(-1).content'), 'Olá, Jarvis');
-  assert.equal(await evaluate('deepSeekRequests[1].model'), 'deepseek-v4-flash');
-  assert.equal(await evaluate('framesSent.length'), 0);
-  assert.equal(await evaluate("document.querySelector('#read-link').disabled"), true);
-  await evaluate("document.querySelector('#deepseek-talk').click()");
-  await until(() => evaluate("window.Spoken.includes('Estado consultado pelo DeepSeek.')"));
-  assert.equal(await evaluate("JSON.parse(deepSeekRequests.at(-1).messages.at(-1).content).status"), 'device_status_read');
-  await evaluate(`
-    var provider = document.querySelector('#ai-provider');
-    provider.value = 'gemini';
-    provider.dispatchEvent(new Event('change'));
-  `);
-  assert.equal(await evaluate("document.querySelector('#deepseek-key').value"), '');
-  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length > 0"), true);
-  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length"), 0);
-  assert.equal(await evaluate("document.querySelector('#start').disabled"), false);
+  await until(() => evaluate("document.querySelector('#connection-detail').textContent.includes('WS 1007')"));
+  assert.match(await evaluate("document.querySelector('#connection-detail').textContent"), /Google AI Studio/);
+  assert.equal(await evaluate("document.querySelector('#status').textContent"), 'FALHA');
+  assert.equal(await evaluate("document.querySelector('#connection-settings').hidden"), false);
+  assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('sample-invalid-key')"), false);
+  await evaluate("document.querySelector('#connection-settings').click(); framesSent.length = 0");
+  assert.equal(await evaluate("document.querySelector('#settings').open"), true);
 
   const configure = values => evaluate(`(() => {
     const form = document.querySelector('#connector-form');
@@ -535,7 +479,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol and DeepSeek chat, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, PWA update, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, PWA update, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

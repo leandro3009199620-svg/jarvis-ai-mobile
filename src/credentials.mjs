@@ -83,14 +83,13 @@ export function initCredentials() {
   });
 
   save.onclick = () => {
-    if (get('ai-provider').value !== 'gemini') return;
     const value = input.value.trim();
     if (mode.value !== 'key' || !value || value.length > 256) {
       status.textContent = 'Digite uma chave de API válida para salvar.';
       return;
     }
     if (value.startsWith('sk-')) {
-      status.textContent = 'Esta chave não pode ser salva no Gemini. Para DeepSeek, selecione DeepSeek em Provedor.';
+      status.textContent = 'Chave incompatível com o Gemini. Use uma chave API do Google AI Studio.';
       return;
     }
     void update(async () => {

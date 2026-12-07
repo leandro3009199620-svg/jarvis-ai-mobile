@@ -164,10 +164,29 @@ try {
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   assert.equal(await evaluate("document.querySelector('#workspace').classList.contains('has-expanded')"), false);
 
+  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length > 0"), true);
+  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length"), 0);
+  await evaluate(`
+    document.querySelector('#key').value = 'sk-example-deepseek';
+    document.querySelector('#credential-save').click();
+    document.querySelector('#live-diagnose').click();
+  `);
+  await until(() => evaluate("document.querySelector('#diagnostic-status').textContent.includes('Google AI Studio')"));
+  assert.match(await evaluate("document.querySelector('#credential-status').textContent"), /não pode ser salva/);
+  assert.equal(await evaluate('framesSent.length'), 0);
   await evaluate(`
     var provider = document.querySelector('#ai-provider');
     provider.value = 'deepseek';
     provider.dispatchEvent(new Event('change'));
+    document.querySelector('#deepseek-key').value = 'AIza-example-gemini';
+    document.querySelector('#deepseek-test').click();
+    document.querySelector('#live-diagnose').click();
+  `);
+  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length"), 0);
+  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length > 0"), true);
+  assert.match(await evaluate("document.querySelector('#deepseek-status').textContent"), /chave é do Google/);
+  assert.equal(await evaluate('framesSent.length + deepSeekRequests.length'), 0);
+  await evaluate(`
     document.querySelector('#deepseek-key').value = 'deepseek-test-key';
     document.querySelector('#deepseek-test').click();
   `);
@@ -191,6 +210,8 @@ try {
     provider.dispatchEvent(new Event('change'));
   `);
   assert.equal(await evaluate("document.querySelector('#deepseek-key').value"), '');
+  assert.equal(await evaluate("document.querySelector('#settings').getClientRects().length > 0"), true);
+  assert.equal(await evaluate("document.querySelector('#deepseek-settings').getClientRects().length"), 0);
   assert.equal(await evaluate("document.querySelector('#start').disabled"), false);
 
   const configure = values => evaluate(`(() => {

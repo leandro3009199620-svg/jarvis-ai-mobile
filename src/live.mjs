@@ -256,8 +256,12 @@ function configureProvider() {
   if (session) stop('[CORE] Sessão Gemini encerrada ao trocar de provedor');
   if (diagnostic) endDiagnostic('Teste Gemini encerrado ao trocar de provedor.');
   if (provider.value === 'gemini') closeDeepSeek();
+  renderProvider();
+}
+
+function renderProvider() {
   const useDeepSeek = provider.value === 'deepseek';
-  $('settings').hidden = !useDeepSeek;
+  $('settings').hidden = useDeepSeek;
   $('deepseek-settings').hidden = !useDeepSeek;
   $('deepseek-voice').hidden = !useDeepSeek;
   $('voice-provider-badge').textContent = useDeepSeek ? 'DEEPSEEK' : 'CHARON';
@@ -266,12 +270,15 @@ function configureProvider() {
   if (useDeepSeek) updateDeepSeekControls();
 }
 provider.onchange = configureProvider;
-if (provider.value === 'deepseek') configureProvider();
+renderProvider();
+window.addEventListener('pageshow', renderProvider);
 
-function deepSeekConfig() {
+function readDeepSeekKey() {
   const credential = $('deepseek-key').value.trim();
-  if (credential) return { credential, client: createDeepSeekChat(credential, $('deepseek-model').value) };
-  $('deepseek-status').textContent = 'Informe sua chave API DeepSeek.';
+  if (credential && !credential.startsWith('AIza')) return credential;
+  $('deepseek-status').textContent = credential
+    ? 'Esta chave é do Google. Cole a chave da plataforma DeepSeek.'
+    : 'Informe sua chave API DeepSeek.';
   revealWindow('settings-window', { scroll: true });
   $('deepseek-key').focus();
   return null;
@@ -279,8 +286,8 @@ function deepSeekConfig() {
 
 function startDeepSeek() {
   if (deepseek || deepseekProbe) return;
-  const credential = $('deepseek-key').value.trim();
-  if (!credential) { deepSeekConfig(); return; }
+  const credential = readDeepSeekKey();
+  if (!credential) return;
   const { functions, revisions } = toolSnapshot();
   const available = functions.filter(tool => tool.name !== controllerId ||
     tool.parameters.properties.comando.enum.some(command => !webCommands.has(command))).map(tool => {
@@ -309,19 +316,20 @@ function startDeepSeek() {
 
 $('deepseek-test').onclick = async () => {
   if (provider.value !== 'deepseek' || deepseek || deepseekProbe) return;
-  const config = deepSeekConfig();
-  if (!config) return;
+  const credential = readDeepSeekKey();
+  if (!credential) return;
+  const client = createDeepSeekChat(credential, $('deepseek-model').value);
   const probe = deepseekProbe = new AbortController();
   updateDeepSeekControls();
   $('deepseek-status').textContent = 'Aguardando resposta do DeepSeek…';
   try {
-    await config.client.test(probe.signal);
+    await client.test(probe.signal);
     if (deepseekProbe !== probe) return;
     $('deepseek-status').textContent = 'Conexão confirmada pelo DeepSeek.';
     log('[DEEPSEEK] Teste de conexão confirmado');
   } catch (error) {
     if (deepseekProbe !== probe) return;
-    $('deepseek-status').textContent = safeDiagnostic(error.message, [config.credential]);
+    $('deepseek-status').textContent = safeDiagnostic(error.message, [credential]);
     log('[DEEPSEEK] ' + $('deepseek-status').textContent);
   } finally {
     if (deepseekProbe === probe) {
@@ -418,6 +426,13 @@ async function submitDeepSeek(text, speak = false) {
   }
 }
 
+function geminiCredentialError(credential, mode = 'key') {
+  if (mode === 'key' && credential.startsWith('sk-')) {
+    return 'O Gemini usa uma chave do Google AI Studio. Para uma chave DeepSeek, selecione DeepSeek em Provedor.';
+  }
+  return '';
+}
+
 $('start').onclick = async () => {
   if (provider.value === 'deepseek') return startDeepSeek();
   if (session || diagnostic) return;
@@ -425,6 +440,13 @@ $('start').onclick = async () => {
   const model = selectedModel();
   const mode = $('credential-mode').value;
   const webSearch = $('web-search').checked;
+  const credentialError = geminiCredentialError(credential, mode);
+  if (credentialError) {
+    $('diagnostic-status').textContent = credentialError;
+    revealWindow('settings-window', { scroll: true });
+    $('settings').open = true;
+    return;
+  }
   if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !/^[\w.-]+$/.test(model)) {
     revealWindow('settings-window', { scroll: true });
     $('settings').open = true;
@@ -458,6 +480,14 @@ $('start').onclick = async () => {
       if (session !== current) return;
       if (!saved) {
         stop('[CORE] Chave salva indisponível. Informe a chave novamente', true);
+        return;
+      }
+      const error = geminiCredentialError(saved);
+      if (error) {
+        $('diagnostic-status').textContent = error;
+        stop('[CORE] ' + error, true);
+        revealWindow('settings-window', { scroll: true });
+        $('settings').open = true;
         return;
       }
       current.credential = saved;
@@ -499,7 +529,7 @@ function endDiagnostic(message) {
 }
 
 $('live-diagnose').onclick = async () => {
-  if (session || diagnostic) return;
+  if (provider.value !== 'gemini' || session || diagnostic) return;
   if ($('credential-mode').value === 'token') {
     $('diagnostic-status').textContent = 'Use Chave API pessoal no diagnóstico. Um teste poderia consumir o token Live.';
     return;
@@ -516,6 +546,11 @@ $('live-diagnose').onclick = async () => {
   if (diagnostic !== probe) return;
   if (!probe.key) {
     endDiagnostic('Informe uma chave API Gemini.');
+    return;
+  }
+  const error = geminiCredentialError(probe.key);
+  if (error) {
+    endDiagnostic(error);
     return;
   }
   const { functions } = toolSnapshot({ canReadPages: true });

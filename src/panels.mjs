@@ -65,6 +65,9 @@ const messages = {
   page_unreadable: 'Não foi possível verificar o conteúdo da página',
   page_paywall: 'Página protegida por paywall',
   page_key_required: 'Chave Gemini sem acesso ao serviço de leitura',
+  page_unavailable: 'Serviço de leitura indisponível',
+  search_unavailable: 'Serviço de pesquisa indisponível',
+  search_service_error: 'Falha no serviço de pesquisa',
   page_service_error: 'Serviço de leitura indisponível',
   page_quota: 'Limite de leitura atingido (HTTP 429)',
   search_quota: 'Limite de pesquisa atingido (HTTP 429)',
@@ -174,7 +177,7 @@ export function sessionAgent(log, updateState, getKey = () => '', onPageResult =
     const http = result.httpStatus ? ' · HTTP ' + result.httpStatus : '';
     const elapsed = duration === undefined ? '' : ' · ' + duration + ' ms';
     const entry = '[' + label + '] ' + config.id + ' · ' + message + http + elapsed;
-    log(entry);
+    log(result.diagnostic ? entry + ' · ' + result.diagnostic : entry);
     if (result.status !== 'started') {
       try {
         operations.save({ id: crypto.randomUUID(), date: new Date().toISOString(), message: entry });

@@ -1,20 +1,32 @@
 import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
 import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
+import { createDeepSeekChat } from './deepseek.mjs';
 import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
-import { pcm, Playback } from './audio.mjs';
-import { liveURL, setupMessage } from './protocol.mjs';
+import { pcm, Playback, SilenceGate } from './audio.mjs';
+import { LiveTransport, SocketSlot, safeDiagnostic } from './live-transport.mjs';
 import { collectGrounding, renderGrounding } from './grounding.mjs';
 import { animate } from './orb.mjs';
 
 const credentials = initCredentials();
+const socketSlot = new SocketSlot();
 let session;
+let diagnostic;
+let deepseek;
+let deepseekProbe;
 let phase = 'STANDBY';
 const labels = {
   STANDBY: 'STANDBY', CONNECTING: 'CONECTANDO', LISTENING: 'ESCUTANDO',
   PROCESSING: 'PROCESSANDO', SPEAKING: 'FALANDO', EXECUTING: 'EXECUTANDO', ERROR: 'FALHA'
 };
+
+const modelChoice = $('model-choice');
+modelChoice.onchange = () => { $('custom-model').hidden = modelChoice.value !== 'custom'; };
+
+function selectedModel() {
+  return modelChoice.value === 'custom' ? $('model').value.trim().replace(/^models\//, '') : modelChoice.value;
+}
 
 function log(message) {
   const view = $('logs');
@@ -52,8 +64,7 @@ function transcript(current, who, value, grounding) {
 }
 
 function send(current, data) {
-  if (session !== current || current.socket?.readyState !== WebSocket.OPEN) return;
-  current.socket.send(JSON.stringify(data));
+  if (session === current && current.transport?.ready) current.transport.send(data);
 }
 
 function stop(reason = '[CORE] Sessão encerrada', failed = false) {
@@ -61,23 +72,21 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false) {
   session = undefined;
   endActions();
   if (current) {
-    clearTimeout(current.timer);
+    current.transport?.stop();
     current.playback?.clear();
     if (current.processor) {
       current.processor.onaudioprocess = null;
       current.processor.disconnect();
     }
     current.input?.disconnect();
+    current.mute?.disconnect();
     current.stream?.getTracks().forEach(track => track.stop());
-    if (current.socket) {
-      current.socket.onclose = null;
-      current.socket.close();
-    }
     current.context?.close().catch(() => {});
     current.credential = '';
     $('key').value = '';
   }
-  $('start').disabled = false;
+  $('start').disabled = Boolean(diagnostic);
+  $('live-diagnose').disabled = false;
   $('stop').disabled = true;
   $('send').disabled = true;
   $('read-link').disabled = true;
@@ -86,32 +95,59 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false) {
   refreshDevicePanel();
 }
 
-function startCapture(current) {
+function startCapture(current, resumed) {
   current.ready = true;
-  clearTimeout(current.timer);
-  $('settings').open = false;
-  $('dialog').textContent = '';
-  const { context } = current;
-  current.input = context.createMediaStreamSource(current.stream);
-  // Preserve the iOS-tested capture path from 1.0.
-  current.processor = context.createScriptProcessor(2048, 1, 1);
-  current.processor.onaudioprocess = event => {
-    if (session !== current || current.agent.busy) return;
-    const { data, level } = pcm(event.inputBuffer.getChannelData(0), context.sampleRate);
-    current.level = level;
-    if (current.socket.bufferedAmount < 262144) {
-      send(current, { realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } });
-    }
-  };
-  const mute = context.createGain();
-  mute.gain.value = 0;
-  current.input.connect(current.processor);
-  current.processor.connect(mute);
-  mute.connect(context.destination);
-  log('[CORE] Gemini Live conectado');
-  log('[VOICE] Sessão de áudio iniciada com Charon configurada');
-  if (current.webSearch) log('[WEB] Google Search habilitado nesta conversa');
+  if (!current.processor) {
+    $('settings').open = false;
+    $('dialog').textContent = '';
+    const { context } = current;
+    current.input = context.createMediaStreamSource(current.stream);
+    // Keep the existing Safari capture path.
+    current.processor = context.createScriptProcessor(2048, 1, 1);
+    current.gate = new SilenceGate(data => send(current, {
+      realtimeInput: data === null ? { audioStreamEnd: true } : { audio: { data, mimeType: 'audio/pcm;rate=16000' } }
+    }));
+    current.processor.onaudioprocess = event => {
+      if (session !== current || !current.ready || current.agent.busy || current.transport.bufferedAmount >= 262144) {
+        current.gate.reset();
+        return;
+      }
+      const samples = event.inputBuffer.getChannelData(0);
+      const frame = pcm(samples, context.sampleRate);
+      current.level = frame.level;
+      current.gate.push(frame, samples.length / context.sampleRate * 1000);
+    };
+    current.mute = context.createGain();
+    current.mute.gain.value = 0;
+    current.input.connect(current.processor);
+    current.processor.connect(current.mute);
+    current.mute.connect(context.destination);
+    log('[VOICE] Captura iniciada · Charon configurada');
+    if (current.webSearch) log('[WEB] Google Search habilitado no Live');
+  }
+  current.gate.reset();
+  log(resumed ? '[LIVE] Sessão retomada com o contexto do servidor.' :
+    current.reconnecting ? '[LIVE] Nova sessão confirmada. O contexto anterior permanece apenas na interface.' :
+    '[LIVE] Setup confirmado pelo Gemini.');
+  current.reconnecting = false;
   refreshState();
+  refreshDevicePanel();
+}
+
+function reconnect(current) {
+  if (session !== current) return;
+  current.reconnecting = true;
+  current.ready = false;
+  current.processing = false;
+  current.level = 0;
+  current.inputText = current.outputText = '';
+  current.grounding = undefined;
+  current.explicitSearch = current.researchedWithTool = false;
+  current.gate?.reset();
+  current.playback?.clear();
+  endActions();
+  $('send').disabled = $('read-link').disabled = true;
+  state('CONNECTING');
   refreshDevicePanel();
 }
 
@@ -165,31 +201,141 @@ function handleContent(current, content) {
   refreshState();
 }
 
-function receive(current, message) {
+function receive(current, message, socket) {
   if (session !== current) return;
-  if (message.error) {
-    stop('[CORE] O Gemini retornou um erro nesta sessão', true);
-    return;
-  }
-  if (message.setupComplete !== undefined && !current.ready) startCapture(current);
   if (message.toolCallCancellation?.ids) cancelActions(message.toolCallCancellation.ids);
   if (message.toolCall && current.ready) {
     current.processing = true;
     log('[AGENT] Solicitação de ferramenta recebida');
     void current.agent.handle(message.toolCall.functionCalls, current.revisions).then(functionResponses => {
-      if (functionResponses.length) send(current, { toolResponse: { functionResponses } });
+      if (functionResponses.length && current.transport.socket === socket && current.transport.ready) send(current, { toolResponse: { functionResponses } });
       refreshState();
     }).catch(() => {
       if (session === current) stop('[AGENT] Falha ao processar ferramentas', true);
     });
   }
   if (message.serverContent && current.ready) handleContent(current, message.serverContent);
-  if (message.goAway) log('[CORE] O servidor informou encerramento próximo');
+}
+
+const provider = $('ai-provider');
+
+function updateDeepSeekControls() {
+  const busy = Boolean(deepseek?.pending || deepseekProbe);
+  $('start').disabled = Boolean(deepseek || deepseekProbe);
+  $('stop').disabled = !deepseek && !deepseekProbe;
+  $('send').disabled = !deepseek || busy;
+  $('read-link').disabled = true;
+  $('deepseek-test').disabled = Boolean(deepseek || deepseekProbe);
+  $('deepseek-key').disabled = $('deepseek-model').disabled = Boolean(deepseek || deepseekProbe);
+}
+
+function closeDeepSeek() {
+  deepseek?.controller.abort();
+  deepseekProbe?.abort();
+  deepseek = deepseekProbe = undefined;
+  $('deepseek-key').value = '';
+  $('deepseek-status').textContent = '';
+  updateDeepSeekControls();
+  state('STANDBY');
+}
+
+function configureProvider() {
+  if (session) stop('[CORE] Sessão Gemini encerrada ao trocar de provedor');
+  if (diagnostic) endDiagnostic('Teste Gemini encerrado ao trocar de provedor.');
+  if (provider.value === 'gemini') closeDeepSeek();
+  const useDeepSeek = provider.value === 'deepseek';
+  $('settings').hidden = !useDeepSeek;
+  $('deepseek-settings').hidden = !useDeepSeek;
+  $('voice-provider-badge').textContent = useDeepSeek ? 'DEEPSEEK' : 'CHARON';
+  $('voice-title').textContent = useDeepSeek ? 'Núcleo de conversa' : 'Núcleo de voz';
+  $('start').textContent = useDeepSeek ? 'Iniciar chat' : 'Iniciar conversa';
+  if (useDeepSeek) updateDeepSeekControls();
+}
+provider.onchange = configureProvider;
+if (provider.value === 'deepseek') configureProvider();
+
+function deepSeekConfig() {
+  const credential = $('deepseek-key').value.trim();
+  if (credential) return { credential, client: createDeepSeekChat(credential, $('deepseek-model').value) };
+  $('deepseek-status').textContent = 'Informe sua chave API DeepSeek.';
+  revealWindow('settings-window', { scroll: true });
+  $('deepseek-key').focus();
+  return null;
+}
+
+function startDeepSeek() {
+  if (deepseek || deepseekProbe) return;
+  const config = deepSeekConfig();
+  if (!config) return;
+  deepseek = { ...config, controller: new AbortController(), pending: false };
+  $('dialog').textContent = 'Modo texto · DeepSeek';
+  $('deepseek-status').textContent = 'Envie uma mensagem para iniciar a conversa.';
+  updateDeepSeekControls();
+  state('STANDBY');
+  revealWindow('chat-window', { scroll: true });
+}
+
+$('deepseek-test').onclick = async () => {
+  if (provider.value !== 'deepseek' || deepseek || deepseekProbe) return;
+  const config = deepSeekConfig();
+  if (!config) return;
+  const probe = deepseekProbe = new AbortController();
+  updateDeepSeekControls();
+  $('deepseek-status').textContent = 'Aguardando resposta do DeepSeek…';
+  try {
+    await config.client.test(probe.signal);
+    if (deepseekProbe !== probe) return;
+    $('deepseek-status').textContent = 'Conexão confirmada pelo DeepSeek.';
+    log('[DEEPSEEK] Teste de conexão confirmado');
+  } catch (error) {
+    if (deepseekProbe !== probe) return;
+    $('deepseek-status').textContent = safeDiagnostic(error.message, [config.credential]);
+    log('[DEEPSEEK] ' + $('deepseek-status').textContent);
+  } finally {
+    if (deepseekProbe === probe) {
+      deepseekProbe = undefined;
+      updateDeepSeekControls();
+    }
+  }
+};
+
+async function submitDeepSeek(text) {
+  const current = deepseek;
+  if (!current || current.pending || !text) return;
+  const signal = current.controller.signal;
+  current.pending = true;
+  updateDeepSeekControls();
+  state('PROCESSING');
+  $('deepseek-status').textContent = 'Aguardando resposta do DeepSeek…';
+  try {
+    const answer = await current.client.reply(text, signal);
+    if (deepseek !== current) return;
+    if ($('msg').value.trim() === text) $('msg').value = '';
+    transcript(current, 'Você', text);
+    transcript(current, 'Jarvis · DeepSeek', answer);
+    $('deepseek-status').textContent = 'Última resposta recebida do DeepSeek.';
+    state('STANDBY');
+    log('[DEEPSEEK] Resposta recebida');
+  } catch (error) {
+    if (deepseek !== current) return;
+    const message = safeDiagnostic(error.message, [current.credential]);
+    $('deepseek-status').textContent = message;
+    transcript(current, 'DeepSeek', message, { searched: true, sources: new Map() });
+    state('ERROR');
+    log('[DEEPSEEK] ' + message);
+  } finally {
+    if (deepseek === current) {
+      current.pending = false;
+      updateDeepSeekControls();
+    }
+  }
 }
 
 $('start').onclick = async () => {
+  if (provider.value === 'deepseek') return startDeepSeek();
+  if (session || diagnostic) return;
   const credential = $('key').value.trim();
-  const model = $('model').value.trim().replace(/^models\//, '');
+  const model = selectedModel();
   const mode = $('credential-mode').value;
   const webSearch = $('web-search').checked;
   if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !/^[\w.-]+$/.test(model)) {
@@ -205,13 +351,14 @@ $('start').onclick = async () => {
   }
   const { functions, revisions } = toolSnapshot({ canReadPages: mode === 'key' });
   const current = {
-    credential, revisions, webSearch, agent: sessionAgent(log, refreshState, () => mode === 'key' ? current.credential : '', (result, kind) => {
+    credential, model, revisions, webSearch, agent: sessionAgent(log, refreshState, () => mode === 'key' ? current.credential : '', (result, kind) => {
       if (session === current) displayPage(current, result, kind === 'web_research');
     }), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
   session = current;
   $('start').disabled = true;
+  $('live-diagnose').disabled = true;
   $('stop').disabled = false;
   state('CONNECTING');
   try {
@@ -237,33 +384,68 @@ $('start').onclick = async () => {
     }
     current.stream = stream;
     log('[INPUT] Microfone autorizado');
-    const socket = new WebSocket(liveURL(current.credential, mode));
-    current.socket = socket;
-    current.timer = setTimeout(() => {
-      if (session === current && !current.ready) stop('[CORE] Tempo limite de conexão. Verifique modelo e cota', true);
-    }, 25000);
-    socket.onopen = () => send(current, setupMessage(model, functions, webSearch));
-    let incoming = Promise.resolve();
-    socket.onmessage = event => {
-      incoming = incoming.then(async () => {
-        if (session !== current) return;
-        receive(current, JSON.parse(typeof event.data === 'string' ? event.data : await event.data.text()));
-      }).catch(() => {
-        if (session === current) stop('[CORE] Evento Live inválido', true);
-      });
-    };
-    socket.onerror = () => {
-      if (session === current) stop('[CORE] Falha de conexão. Confira internet, credencial e modelo', true);
-    };
-    socket.onclose = event => {
-      if (session === current) stop('[CORE] Conexão encerrada pelo serviço · código ' + event.code, event.code !== 1000);
-    };
-  } catch {
-    if (session === current) stop('[CORE] Falha ao iniciar áudio ou conexão', true);
+    current.transport = new LiveTransport({
+      slot: socketSlot, getCredential: () => current.credential, model, mode, functions, webSearch, log,
+      resumeSafe: () => !current.processing && !current.agent.busy && !current.playback.sources.size,
+      onReady: resumed => startCapture(current, resumed),
+      onMessage: (message, socket) => receive(current, message, socket),
+      onRetry: () => reconnect(current),
+      onStop: failure => {
+        if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000);
+      }
+    });
+    current.transport.start();
+  } catch (error) {
+    if (session === current) stop('[CLIENTE] Falha ao iniciar o áudio · ' +
+      safeDiagnostic(error?.name + ': ' + error?.message, [current.credential]), true);
   }
 };
 
-$('stop').onclick = () => stop();
+function endDiagnostic(message) {
+  if (!diagnostic) return;
+  diagnostic.transport?.stop();
+  diagnostic.key = '';
+  diagnostic = undefined;
+  $('start').disabled = $('live-diagnose').disabled = false;
+  $('diagnostic-status').textContent = message;
+  log('[DIAGNÓSTICO] ' + message);
+}
+
+$('live-diagnose').onclick = async () => {
+  if (session || diagnostic) return;
+  if ($('credential-mode').value === 'token') {
+    $('diagnostic-status').textContent = 'Use Chave API pessoal no diagnóstico. Um teste poderia consumir o token Live.';
+    return;
+  }
+  const model = selectedModel();
+  if (!/^[\w.-]+$/.test(model)) {
+    $('diagnostic-status').textContent = 'Informe um modelo Live válido.';
+    return;
+  }
+  const probe = diagnostic = { key: $('key').value.trim() };
+  $('start').disabled = $('live-diagnose').disabled = true;
+  $('diagnostic-status').textContent = 'Verificando o setup do Gemini para ' + model + '…';
+  if (!probe.key) probe.key = await credentials.loadKey();
+  if (diagnostic !== probe) return;
+  if (!probe.key) {
+    endDiagnostic('Informe uma chave API Gemini.');
+    return;
+  }
+  const { functions } = toolSnapshot({ canReadPages: true });
+  probe.transport = new LiveTransport({
+    slot: socketSlot, getCredential: () => probe.key, model, mode: 'key', functions,
+    webSearch: $('web-search').checked, log, diagnostic: true,
+    onReady: () => endDiagnostic('Setup confirmado para ' + model + ' com Charon. Nenhum áudio foi enviado.'),
+    onMessage: () => {},
+    onStop: failure => endDiagnostic(failure.label)
+  });
+  probe.transport.start();
+};
+
+$('stop').onclick = () => {
+  if (provider.value === 'deepseek') closeDeepSeek();
+  else stop();
+};
 function displayPage(current, result, isSearch = false) {
   if (result.status === 'started' || result.status === 'page_fetching') {
     showResearch({ status: isSearch ? 'searching' : result.status === 'started' ? 'confirming' : 'reading' });
@@ -281,6 +463,10 @@ function displayPage(current, result, isSearch = false) {
 async function submitMessage(forceRead = false) {
   const current = session;
   const text = $('msg').value.trim();
+  if (provider.value === 'deepseek') {
+    if (!forceRead) await submitDeepSeek(text);
+    return;
+  }
   if (!current?.ready || current.agent.busy || !text) return;
   const page = pageFromMessage(text, { force: forceRead });
   if (page?.error || (page?.args && !current.revisions.has(pageReaderTool.id)) || (page?.search && !current.webSearch)) {
@@ -316,13 +502,17 @@ $('read-link').onclick = () => void submitMessage(true);
 $('msg').onkeydown = event => {
   if (event.key === 'Enter' && !event.isComposing) $('send').click();
 };
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
-});
+function closeInBackground() {
+  if (provider.value === 'deepseek') closeDeepSeek();
+  if (session) stop('[CORE] Sessão encerrada ao sair da tela por privacidade');
+  if (diagnostic) endDiagnostic('Teste encerrado ao sair da tela.');
+}
+window.addEventListener('pagehide', closeInBackground);
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeInBackground(); });
 initWorkspace();
 initResearchWorkspace();
 initPanels(log, refreshState, () => ({
-  geminiConnected: Boolean(session?.ready && session.socket.readyState === WebSocket.OPEN),
+  geminiConnected: Boolean(session?.ready && session.transport?.ready),
   microphoneActive: Boolean(session?.stream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled))
 }));
 animate($('orb'), () => ({ phase, level: session?.level ?? 0, output: session?.playback.level ?? 0 }));
@@ -340,6 +530,8 @@ if ('serviceWorker' in navigator) {
     update.onclick = () => {
       if (!registration.waiting) return;
       if (session) stop('[PWA] Conversa encerrada para atualizar o JARVIS');
+      if (diagnostic) endDiagnostic('Teste encerrado para atualizar o JARVIS.');
+      if (provider.value === 'deepseek') closeDeepSeek();
       requestedUpdate = true;
       registration.waiting.postMessage({ type: 'ACTIVATE_JARVIS_UPDATE' });
     };

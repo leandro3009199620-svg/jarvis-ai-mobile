@@ -91,6 +91,15 @@ try {
 
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const fetchReal = window.fetch.bind(window);
+    window.deepSeekRequests = [];
+    window.fetch = (url, options) => {
+      if (url !== 'https://api.deepseek.com/chat/completions') return fetchReal(url, options);
+      const body = JSON.parse(options.body);
+      deepSeekRequests.push(body);
+      if (options.headers.Authorization !== 'Bearer deepseek-test-key') return Promise.resolve(new Response('', { status: 401 }));
+      return Promise.resolve(Response.json({ choices: [{ message: { content: 'Resposta pelo DeepSeek.' } }] }));
+    };
     window.framesSent = [];
     window.WebSocket = class {
       static OPEN = 1;
@@ -137,6 +146,32 @@ try {
   assert.equal(await evaluate("document.querySelector('#chat-window').classList.contains('is-expanded')"), true);
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   assert.equal(await evaluate("document.querySelector('#workspace').classList.contains('has-expanded')"), false);
+
+  await evaluate(`
+    var provider = document.querySelector('#ai-provider');
+    provider.value = 'deepseek';
+    provider.dispatchEvent(new Event('change'));
+    document.querySelector('#deepseek-key').value = 'deepseek-test-key';
+    document.querySelector('#deepseek-test').click();
+  `);
+  await until(() => evaluate("document.querySelector('#deepseek-status').textContent.includes('Conexão confirmada')"));
+  await evaluate(`
+    document.querySelector('#start').click();
+    document.querySelector('#msg').value = 'Olá, Jarvis';
+    document.querySelector('#send').click();
+  `);
+  await until(() => evaluate("document.querySelector('#dialog').textContent.includes('Resposta pelo DeepSeek.')"));
+  assert.equal(await evaluate('deepSeekRequests[1].messages.at(-1).content'), 'Olá, Jarvis');
+  assert.equal(await evaluate('deepSeekRequests[1].model'), 'deepseek-v4-flash');
+  assert.equal(await evaluate('framesSent.length'), 0);
+  assert.equal(await evaluate("document.querySelector('#read-link').disabled"), true);
+  await evaluate(`
+    var provider = document.querySelector('#ai-provider');
+    provider.value = 'gemini';
+    provider.dispatchEvent(new Event('change'));
+  `);
+  assert.equal(await evaluate("document.querySelector('#deepseek-key').value"), '');
+  assert.equal(await evaluate("document.querySelector('#start').disabled"), false);
 
   const configure = values => evaluate(`(() => {
     const form = document.querySelector('#connector-form');
@@ -459,7 +494,7 @@ try {
   await until(() => evaluate("document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   assert.equal(await evaluate("document.querySelector('#credential-forget').disabled"), true);
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Sua chave API');
-  console.log('PASS: Chromium PWA, mocked Live protocol, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, PWA update, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
+  console.log('PASS: Chromium PWA, mocked Live protocol and DeepSeek chat, real HTTPS + CORS, legacy and universal handoffs, permission checks, grounded voice responses, confirmed page reading and research windows, responsive workspace controls, saved key recovery and removal, PWA update, camera capture and cleanup, local device status and file preview, one-time battery callback, XSS-safe memory, offline navigation');
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {

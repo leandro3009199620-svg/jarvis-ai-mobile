@@ -1,36 +1,44 @@
-# JARVIS Mobile 1.6 · Universal iOS Controller
+# JARVIS Mobile 1.7 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
 ## Instalar ou atualizar pelo iPhone
 
 1. Após a publicação da versão, abra o [JARVIS Mobile](https://leandro3009199620-svg.github.io/jarvis-ai-mobile/) no Safari. Toque em **Compartilhar → Adicionar à Tela de Início**. Para atualizar uma instalação anterior, encerre a sessão, feche a PWA e outras abas do JARVIS, depois reabra com internet.
-2. Em **Conexão Gemini · Charon**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Selecione o modelo Live e permita o microfone ao iniciar a conversa.
+2. Em **Conexão da IA**, cole uma chave Gemini pessoal ou selecione **Token temporário Live** e cole o token emitido pelo seu servidor. Selecione o modelo Live e permita o microfone ao iniciar a conversa.
 3. Em **Conectores**, cadastre sua ferramenta, salve e toque em **Habilitar**. Inicie uma nova conversa após cadastrar ou alterar ferramentas. A cópia em memória da credencial Gemini é descartada ao encerrar a conversa e as credenciais HTTPS ficam em memória até recarregar a página, editar ou desconectar o conector.
 
 O shell abre offline após a primeira instalação do cache. Gemini Live e webhooks precisam de internet. Ao colocar a PWA em segundo plano, a sessão de voz é encerrada por privacidade.
 
 ## Área de trabalho com painéis
 
-Na versão 1.4, Núcleo de voz, Conversa, Atividade, Meu aparelho, Câmera, Conexão Gemini, Conectores e Memória compartilham a mesma tela. Use **−** para recolher um painel e **↗** para ampliá-lo. Toque novamente em **↗** ou pressione **Esc** para voltar. Em paisagem e telas maiores, o núcleo, a conversa e o terminal aparecem lado a lado. Em retrato, o layout se reorganiza e mantém os controles acessíveis por toque.
+Na versão 1.4, Núcleo de voz, Conversa, Atividade, Meu aparelho, Câmera, Conexão da IA, Conectores e Memória compartilham a mesma tela. Use **−** para recolher um painel e **↗** para ampliá-lo. Toque novamente em **↗** ou pressione **Esc** para voltar. Em paisagem e telas maiores, o núcleo, a conversa e o terminal aparecem lado a lado. Em retrato, o layout se reorganiza e mantém os controles acessíveis por toque.
 
 O código público do Rose para Windows coloca componentes de interface dentro de um formulário WinForms sem bordas. Ele foi usado como referência para a organização por painéis. A interface do JARVIS foi criada em CSS e DOM, com os próprios recursos disponíveis na PWA. [Formulário do Rose auditado](https://github.com/meemanali/Rose_Voice-Controlled-Windows-App/blob/48982778c3fb386d6ba1572b6bbcd6aa84b54f8d/Rose/Form1.Designer.cs#L30)
 
 ## Salvar a chave Gemini no iPhone
 
-Em **Conexão Gemini · Charon**, digite sua chave API e toque em **Salvar chave neste iPhone**. Da próxima vez, toque em **Iniciar conversa** com o campo vazio. Abra o mesmo endereço e a mesma instalação do JARVIS. Para remover a cópia local, toque em **Apagar chave salva**. Tokens temporários e credenciais dos conectores não são salvos por este recurso.
+Em **Conexão da IA**, digite sua chave API e toque em **Salvar chave neste iPhone**. Da próxima vez, toque em **Iniciar conversa** com o campo vazio. Abra o mesmo endereço e a mesma instalação do JARVIS. Para remover a cópia local, toque em **Apagar chave salva**. Tokens temporários e credenciais dos conectores não são salvos por este recurso.
 
 A chave fica criptografada no IndexedDB com uma chave de criptografia não exportável. O próprio site consegue recuperá-la automaticamente e scripts da mesma origem também podem usar esse armazenamento. Use apenas no seu aparelho pessoal e em uma origem confiável. O Safari pode apagar a cópia ao limpar os dados do site. A PWA instalada e uma aba do Safari podem manter dados separados. Nenhum segredo é colocado no Git ou nos arquivos publicados. Se aparecer **Atualizar JARVIS** no cabeçalho, use o botão para carregar uma nova versão sem apagar os dados locais.
 
 ## Perguntar sobre clima e assuntos atuais
 
-Em **Conexão Gemini · Charon**, marque **Pesquisar na web durante a conversa** antes de iniciar. Pergunte, por exemplo, “Vai chover hoje em São Paulo?”. O Gemini pode usar Google Search e responder com a voz Charon. As referências que o serviço devolver aparecem junto à resposta. Esse modo não usa a localização do iPhone, não precisa de Atalho e fica desligado por padrão. Se sua conta ou modelo não aceitar busca, desmarque a opção e abra outra sessão.
+Em **Conexão da IA**, marque **Pesquisar na web durante a conversa** antes de iniciar. Pergunte, por exemplo, “Vai chover hoje em São Paulo?”. O Gemini pode usar Google Search e responder com a voz Charon. As referências que o serviço devolver aparecem junto à resposta. Esse modo não usa a localização do iPhone, não precisa de Atalho e fica desligado por padrão. Se sua conta ou modelo não aceitar busca, desmarque a opção e abra outra sessão.
 
 O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
 
+## Usar DeepSeek quando o Gemini estiver indisponível
+
+1. Em **Ajustes → Conexão da IA → Provedor**, escolha **DeepSeek · chat por texto**.
+2. Cole sua chave da plataforma DeepSeek, escolha **DeepSeek V4 Flash** ou **DeepSeek V4 Pro** e toque em **Testar conexão DeepSeek** se quiser verificar a chave, o modelo e o acesso. O teste faz uma chamada curta de chat que pode consumir saldo.
+3. Toque em **Iniciar chat** e escreva em **Conversa**. O JARVIS mantém as últimas seis trocas desta sessão para dar contexto. Para voltar à voz, selecione **Gemini Live · voz e ferramentas**.
+
+A troca é manual e somente mensagens enviadas nessa sessão vão ao DeepSeek. A chave DeepSeek fica em memória até encerrar, trocar de provedor ou sair da tela. O modo DeepSeek oferece conversa em texto. Microfone, Charon, pesquisa integrada e execução de ações por comando continuam no modo Gemini Live. As configurações locais de conectores e memória continuam disponíveis no aplicativo. Limites e saldo são gerenciados pela própria plataforma DeepSeek. [Documentação da API](https://api-docs.deepseek.com/) · [Plataforma DeepSeek](https://platform.deepseek.com/)
+
 ## Diagnosticar a conexão Gemini Live
 
-1. Em **Ajustes → Conexão Gemini · Charon**, escolha **Gemini 4 Live** (padrão), **Gemini 3.8 Live** ou **Gemini 3.1 Flash Live Preview**. Para um identificador específico, use **Outro modelo Live**. A configuração da voz Charon é a mesma em todos.
+1. Em **Ajustes → Conexão da IA**, escolha **Gemini 4 Live** (padrão), **Gemini 3.8 Live** ou **Gemini 3.1 Flash Live Preview**. Para um identificador específico, use **Outro modelo Live**. A configuração da voz Charon é a mesma em todos.
 2. Com a conversa encerrada e uma chave pessoal informada ou salva, toque em **Diagnosticar conexão Gemini**. O teste abre o WebSocket e verifica se o Gemini confirma o setup do modelo e das ferramentas habilitadas. Ele termina sem abrir o microfone ou enviar áudio. Para tokens temporários, inicie uma conversa, pois o teste poderia consumir um token de uso único.
 3. Consulte **Atividade**. `WS` indica fechamento do WebSocket, `API` indica erro recebido no protocolo Live e `HTTP` identifica a chamada separada de leitura ou pesquisa com `gemini-3.8-flash`. Compare o limite do modelo e do projeto da chave que o JARVIS usa no [Google AI Studio](https://aistudio.google.com/rate-limit).
 
@@ -71,7 +79,7 @@ Habilite **Pesquisa na web** e **Mostrar página HTTPS** na biblioteca. Para abr
 
 Abra **Meu aparelho · status e arquivos** no JARVIS. O painel mostra o sinal de rede do navegador, se o JARVIS está instalado ou em uma aba, a sessão do Gemini ao vivo e o microfone e a câmera usados pelo JARVIS. O sinal de rede é uma indicação do navegador e pode existir sem acesso à internet. Você também pode perguntar “JARVIS, qual é o seu status?”.
 
-Diga **“JARVIS, abra meus arquivos”** e toque em **Escolher arquivo**, ou use o botão na seção. A prévia é local e aceita imagens de até 8 MB e TXT, Markdown, CSV ou JSON de até 128 KB. Para um trecho de texto, **Revisar trecho para enviar ao Gemini** prepara no chat até 2.500 caracteres para você revisar. A transferência só ocorre ao tocar em **Enviar**. Imagens ficam na prévia local. Use **Limpar prévia** para descartá-la.
+Diga **“JARVIS, abra meus arquivos”** e toque em **Escolher arquivo**, ou use o botão na seção. A prévia é local e aceita imagens de até 8 MB e TXT, Markdown, CSV ou JSON de até 128 KB. Para um trecho de texto, **Revisar trecho antes de enviar** prepara no chat até 2.500 caracteres para você revisar. A transferência só ocorre ao tocar em **Enviar**. Imagens ficam na prévia local. Use **Limpar prévia** para descartá-la.
 
 O seletor do iOS concede acesso ao item que você escolheu. Não há varredura de pastas, Arquivos, Fotos, processos ou notificações de outros aplicativos. Para bateria e eventos Bluetooth continue usando as automações documentadas e o JARVIS Controller. [Isolamento de arquivos no iOS](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemDetails/FileSystemDetails.html)
 

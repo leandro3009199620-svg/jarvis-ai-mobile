@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.7 · Universal iOS Controller
+# JARVIS Mobile 1.8 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -30,11 +30,11 @@ O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do
 
 ## Usar DeepSeek quando o Gemini estiver indisponível
 
-1. Em **Ajustes → Conexão da IA → Provedor**, escolha **DeepSeek · chat por texto**.
+1. Em **Ajustes → Conexão da IA → Provedor**, escolha **DeepSeek · voz do aparelho e ferramentas**.
 2. Cole sua chave da plataforma DeepSeek, escolha **DeepSeek V4 Flash** ou **DeepSeek V4 Pro** e toque em **Testar conexão DeepSeek** se quiser verificar a chave, o modelo e o acesso. O teste faz uma chamada curta de chat que pode consumir saldo.
-3. Toque em **Iniciar chat** e escreva em **Conversa**. O JARVIS mantém as últimas seis trocas desta sessão para dar contexto. Para voltar à voz, selecione **Gemini Live · voz e ferramentas**.
+3. Toque em **Iniciar conversa**. Escreva em **Conversa** ou use **Falar com DeepSeek**. Use **Ouvir resposta** para reproduzir a última resposta. O JARVIS mantém as últimas seis trocas desta sessão para dar contexto. Para voltar à voz, selecione **Gemini Live · voz e ferramentas**.
 
-A troca é manual e somente mensagens enviadas nessa sessão vão ao DeepSeek. A chave DeepSeek fica em memória até encerrar, trocar de provedor ou sair da tela. O modo DeepSeek oferece conversa em texto. Microfone, Charon, pesquisa integrada e execução de ações por comando continuam no modo Gemini Live. As configurações locais de conectores e memória continuam disponíveis no aplicativo. Limites e saldo são gerenciados pela própria plataforma DeepSeek. [Documentação da API](https://api-docs.deepseek.com/) · [Plataforma DeepSeek](https://platform.deepseek.com/)
+A troca é manual. O DeepSeek recebe as mensagens e os resultados autorizados desta sessão. A chave fica em memória até encerrar, trocar de provedor ou sair da tela. O ditado e a voz em português brasileiro dependem dos recursos do Safari e do iOS. Se o ditado da página estiver indisponível, use o microfone do teclado e toque em **Enviar**. Charon continua disponível no Gemini Live. O DeepSeek usa o mesmo mecanismo de confirmação, registro e permissões para ferramentas habilitadas, incluindo os Atalhos, câmera e webhooks. As ferramentas de pesquisa e leitura vinculadas ao Gemini continuam no Gemini. Limites e saldo são gerenciados pela plataforma DeepSeek. [Documentação da API](https://api-docs.deepseek.com/) · [Plataforma DeepSeek](https://platform.deepseek.com/)
 
 ## Diagnosticar a conexão Gemini Live
 

@@ -93,12 +93,29 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
     const fetchReal = window.fetch.bind(window);
     window.deepSeekRequests = [];
+    window.Spoken = [];
+    window.SpeechRecognition = class {
+      start() {
+        this.onstart();
+        this.onresult({ resultIndex: 0, results: [[{ transcript: 'Consulte o aparelho' }]] });
+        this.onend();
+      }
+    };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      cancel() {},
+      speak(utterance) { window.Spoken.push(utterance.text); utterance.onstart(); utterance.onend(); }
+    } });
     window.fetch = (url, options) => {
       if (url !== 'https://api.deepseek.com/chat/completions') return fetchReal(url, options);
       const body = JSON.parse(options.body);
       deepSeekRequests.push(body);
       if (options.headers.Authorization !== 'Bearer deepseek-test-key') return Promise.resolve(new Response('', { status: 401 }));
-      return Promise.resolve(Response.json({ choices: [{ message: { content: 'Resposta pelo DeepSeek.' } }] }));
+      const prompt = body.messages.at(-1);
+      const message = prompt.role === 'tool' ? { content: 'Estado consultado pelo DeepSeek.' } :
+        prompt.content === 'Consulte o aparelho' ? { tool_calls: [{
+          id: 'device-call', type: 'function', function: { name: 'device_status', arguments: '{}' }
+        }] } : { content: 'Resposta pelo DeepSeek.' };
+      return Promise.resolve(Response.json({ choices: [{ message }] }));
     };
     window.framesSent = [];
     window.WebSocket = class {
@@ -165,6 +182,9 @@ try {
   assert.equal(await evaluate('deepSeekRequests[1].model'), 'deepseek-v4-flash');
   assert.equal(await evaluate('framesSent.length'), 0);
   assert.equal(await evaluate("document.querySelector('#read-link').disabled"), true);
+  await evaluate("document.querySelector('#deepseek-talk').click()");
+  await until(() => evaluate("window.Spoken.includes('Estado consultado pelo DeepSeek.')"));
+  assert.equal(await evaluate("JSON.parse(deepSeekRequests.at(-1).messages.at(-1).content).status"), 'device_status_read');
   await evaluate(`
     var provider = document.querySelector('#ai-provider');
     provider.value = 'gemini';

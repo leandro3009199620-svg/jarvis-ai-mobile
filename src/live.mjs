@@ -1,6 +1,7 @@
 import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
 import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
+import { controllerId } from './controller.mjs';
 import { createDeepSeekChat } from './deepseek.mjs';
 import { initCredentials } from './credentials.mjs';
 import { $, cancelActions, endActions, initPanels, recordTranscript, refreshDevicePanel, sessionAgent, toolSnapshot } from './panels.mjs';
@@ -15,6 +16,10 @@ let session;
 let diagnostic;
 let deepseek;
 let deepseekProbe;
+let dictation;
+let utterance;
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const webCommands = new Set(['web_open', 'web_search']);
 let phase = 'STANDBY';
 const labels = {
   STANDBY: 'STANDBY', CONNECTING: 'CONECTANDO', LISTENING: 'ESCUTANDO',
@@ -225,11 +230,19 @@ function updateDeepSeekControls() {
   $('stop').disabled = !deepseek && !deepseekProbe;
   $('send').disabled = !deepseek || busy;
   $('read-link').disabled = true;
+  $('deepseek-talk').disabled = !deepseek || busy || Boolean(dictation) || !SpeechRecognition;
+  $('deepseek-speak').disabled = !deepseek?.lastAnswer || busy || Boolean(dictation) || !window.speechSynthesis;
   $('deepseek-test').disabled = Boolean(deepseek || deepseekProbe);
   $('deepseek-key').disabled = $('deepseek-model').disabled = Boolean(deepseek || deepseekProbe);
 }
 
 function closeDeepSeek() {
+  if (deepseek) endActions();
+  const speech = dictation;
+  dictation = undefined;
+  speech?.abort();
+  if (utterance) window.speechSynthesis.cancel();
+  utterance = undefined;
   deepseek?.controller.abort();
   deepseekProbe?.abort();
   deepseek = deepseekProbe = undefined;
@@ -246,9 +259,10 @@ function configureProvider() {
   const useDeepSeek = provider.value === 'deepseek';
   $('settings').hidden = !useDeepSeek;
   $('deepseek-settings').hidden = !useDeepSeek;
+  $('deepseek-voice').hidden = !useDeepSeek;
   $('voice-provider-badge').textContent = useDeepSeek ? 'DEEPSEEK' : 'CHARON';
   $('voice-title').textContent = useDeepSeek ? 'Núcleo de conversa' : 'Núcleo de voz';
-  $('start').textContent = useDeepSeek ? 'Iniciar chat' : 'Iniciar conversa';
+  $('start').textContent = 'Iniciar conversa';
   if (useDeepSeek) updateDeepSeekControls();
 }
 provider.onchange = configureProvider;
@@ -265,11 +279,29 @@ function deepSeekConfig() {
 
 function startDeepSeek() {
   if (deepseek || deepseekProbe) return;
-  const config = deepSeekConfig();
-  if (!config) return;
-  deepseek = { ...config, controller: new AbortController(), pending: false };
-  $('dialog').textContent = 'Modo texto · DeepSeek';
-  $('deepseek-status').textContent = 'Envie uma mensagem para iniciar a conversa.';
+  const credential = $('deepseek-key').value.trim();
+  if (!credential) { deepSeekConfig(); return; }
+  const { functions, revisions } = toolSnapshot();
+  const available = functions.filter(tool => tool.name !== controllerId ||
+    tool.parameters.properties.comando.enum.some(command => !webCommands.has(command))).map(tool => {
+    if (tool.name !== controllerId) return tool;
+    const command = tool.parameters.properties.comando;
+    command.enum = command.enum.filter(value => !webCommands.has(value));
+    return tool;
+  });
+  const agent = sessionAgent(log, () => {
+    if (deepseek?.agent.busy) state('EXECUTING');
+  }, () => '', () => {});
+  const client = createDeepSeekChat(credential, $('deepseek-model').value, fetch, {
+    functions: available,
+    execute: calls => agent.handle(calls.filter(call =>
+      available.some(tool => tool.name === call.name) &&
+      (call.name !== controllerId || !webCommands.has(call.args?.comando))), revisions)
+  });
+  deepseek = { credential, client, agent, controller: new AbortController(), pending: false };
+  $('dialog').textContent = 'DeepSeek';
+  $('deepseek-status').textContent = SpeechRecognition ? 'Fale ou escreva para iniciar.' :
+    'Use o teclado ou o ditado do iPhone para escrever no chat.';
   updateDeepSeekControls();
   state('STANDBY');
   revealWindow('chat-window', { scroll: true });
@@ -299,7 +331,60 @@ $('deepseek-test').onclick = async () => {
   }
 };
 
-async function submitDeepSeek(text) {
+function speakDeepSeek(current) {
+  if (!current.lastAnswer || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') return;
+  window.speechSynthesis.cancel();
+  const voice = utterance = new SpeechSynthesisUtterance(current.lastAnswer);
+  voice.lang = 'pt-BR';
+  voice.onstart = () => { if (utterance === voice) state('SPEAKING'); };
+  voice.onend = () => {
+    if (utterance !== voice) return;
+    utterance = undefined;
+    if (!current.pending && !dictation) state('STANDBY');
+  };
+  voice.onerror = () => {
+    if (utterance !== voice) return;
+    voice.onend();
+    $('deepseek-status').textContent = 'Leitura indisponível. A resposta está em Conversa.';
+  };
+  window.speechSynthesis.speak(voice);
+}
+
+$('deepseek-speak').onclick = () => { if (deepseek) speakDeepSeek(deepseek); };
+$('deepseek-talk').onclick = () => {
+  const current = deepseek;
+  if (!current || current.pending || dictation || !SpeechRecognition) return;
+  const speech = dictation = new SpeechRecognition();
+  speech.lang = 'pt-BR';
+  speech.onstart = () => { if (dictation === speech) state('LISTENING'); };
+  speech.onend = () => {
+    if (dictation !== speech) return;
+    dictation = undefined;
+    updateDeepSeekControls();
+    if (!current.pending) state('STANDBY');
+  };
+  speech.onerror = () => {
+    if (dictation === speech) $('deepseek-status').textContent = 'Não consegui usar o ditado. Você pode escrever em Conversa.';
+  };
+  speech.onresult = event => {
+    if (dictation !== speech) return;
+    const text = event.results[event.resultIndex]?.[0]?.transcript?.trim();
+    if (text) void submitDeepSeek(text, true);
+  };
+  try {
+    if (utterance) {
+      utterance = undefined;
+      window.speechSynthesis.cancel();
+    }
+    speech.start();
+    updateDeepSeekControls();
+  } catch {
+    speech.onend();
+    $('deepseek-status').textContent = 'O reconhecimento de voz está indisponível. Use o chat ou o ditado do teclado.';
+  }
+};
+
+async function submitDeepSeek(text, speak = false) {
   const current = deepseek;
   if (!current || current.pending || !text) return;
   const signal = current.controller.signal;
@@ -313,9 +398,11 @@ async function submitDeepSeek(text) {
     if ($('msg').value.trim() === text) $('msg').value = '';
     transcript(current, 'Você', text);
     transcript(current, 'Jarvis · DeepSeek', answer);
+    current.lastAnswer = answer;
     $('deepseek-status').textContent = 'Última resposta recebida do DeepSeek.';
     state('STANDBY');
     log('[DEEPSEEK] Resposta recebida');
+    if (speak) speakDeepSeek(current);
   } catch (error) {
     if (deepseek !== current) return;
     const message = safeDiagnostic(error.message, [current.credential]);

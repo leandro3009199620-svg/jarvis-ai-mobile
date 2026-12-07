@@ -46,3 +46,29 @@ test('aborts a pending reply when the text session closes', async () => {
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+test('converts declarations and returns authorized tool results without offering tools for the follow-up', async () => {
+  const bodies = [];
+  const expected = [{ id: 'call_1', name: 'device_status', args: {} }];
+  const client = createDeepSeekChat('private-token', 'deepseek-v4-flash', async (_, options) => {
+    const body = JSON.parse(options.body);
+    bodies.push(body);
+    return Response.json({ choices: [{ message: bodies.length === 1 ? {
+      tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'device_status', arguments: '{}' } }]
+    } : { content: 'Status consultado.' } }] });
+  }, {
+    functions: [{ name: 'device_status', parameters: { type: 'OBJECT', properties: {} } }],
+    execute: async calls => {
+      assert.deepEqual(calls, expected);
+      return [{ id: 'call_1', response: { status: 'device_status_read' } }];
+    }
+  });
+  assert.equal(await client.reply('Como está o aparelho?', signal()), 'Status consultado.');
+  assert.deepEqual(bodies[0].tools[0], {
+    type: 'function', function: { name: 'device_status', parameters: { type: 'object', properties: {} } }
+  });
+  assert.equal(bodies[1].tools, undefined);
+  assert.deepEqual(bodies[1].messages.at(-1), {
+    role: 'tool', tool_call_id: 'call_1', content: '{"status":"device_status_read"}'
+  });
+});

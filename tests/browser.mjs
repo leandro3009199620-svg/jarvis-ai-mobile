@@ -110,6 +110,9 @@ try {
             window.rejectGeminiKey = false;
             this.readyState = 3;
             this.onclose({ code: 1007, reason: 'API key not valid. Please pass a valid API key. sample-invalid-key' });
+          } else if (window.denyGeminiModel && message.setup.model === 'models/gemini-4-live') {
+            this.readyState = 3;
+            this.onclose({ code: 1008, reason: 'Model gemini-4-live is not available for this project' });
           } else this.receive({ setupComplete: {} });
         });
       }
@@ -157,6 +160,22 @@ try {
   assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('sample-invalid-key')"), false);
   await evaluate("document.querySelector('#connection-settings').click(); framesSent.length = 0");
   assert.equal(await evaluate("document.querySelector('#settings').open"), true);
+
+  await evaluate(`
+    document.querySelector('#key').value = 'fallback-test-key';
+    window.denyGeminiModel = true;
+    document.querySelector('#start').click();
+  `);
+  await until(() => evaluate("document.querySelector('#connection-detail').textContent.includes('Modelo ativo: gemini-3.8-live')"));
+  assert.deepEqual(await evaluate('framesSent.filter(frame => frame.setup).map(frame => frame.setup.model)'), [
+    'models/gemini-4-live', 'models/gemini-3.8-live'
+  ]);
+  assert.match(await evaluate("document.querySelector('#logs').textContent"), /Acesso ao modelo recusado/);
+  await evaluate(`
+    document.querySelector('#stop').click();
+    window.denyGeminiModel = false;
+    framesSent.length = 0;
+  `);
 
   const configure = values => evaluate(`(() => {
     const form = document.querySelector('#connector-form');

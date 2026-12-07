@@ -35,8 +35,11 @@ export function liveFailure({ code, status, reason, source = 'WS' }, secrets = [
     ['UNAVAILABLE', 'INTERNAL', 'ABORTED'].includes(tag) || source === 'TIMEOUT';
   const invalidKey = codeValue === 401 || ['UNAUTHENTICATED', 'API_KEY_INVALID'].includes(tag) ||
     /api key (?:is )?(?:not valid|invalid|expired|leaked)|invalid api key/i.test(text);
+  const modelAccessDenied = (['NOT_FOUND', 'PERMISSION_DENIED'].includes(tag) ||
+    [403, 404, 1008].includes(codeValue)) &&
+    /(?:\bmodel(?:s[ /]|\b).{0,95}(?:not found|not accessible|does not exist|not available|not supported for bidiGenerateContent|permission denied)|(?:do not|don't) have access to (?:this |the )?model)/i.test(text);
   return {
-    code: codeValue, quota, transient: transient && !invalidKey, invalidKey,
+    code: codeValue, quota, modelAccessDenied, transient: transient && !invalidKey, invalidKey,
     label: [source, codeValue, tag].filter(Boolean).join(' ') + ' · ' + (text || fallback[codeValue] || 'O serviço não forneceu uma descrição.')
   };
 }
@@ -201,6 +204,18 @@ export class LiveTransport {
   }
 
   fail(failure, goAway = false) {
+    if (!this.diagnostic && this.mode === 'key' && this.model === 'gemini-4-live' &&
+        !failure.invalidKey && (failure.quota || failure.modelAccessDenied)) {
+      const previous = this.model;
+      this.model = 'gemini-3.8-live';
+      this.handle = '';
+      this.attempt = 0;
+      this.log('[LIVE] ' + previous + ' → ' + this.model + ' · ' +
+        (failure.quota ? 'Limite de uso confirmado.' : 'Acesso ao modelo recusado.'));
+      this.onRetry(this.model);
+      this.retry = setTimeout(() => { if (this.running) void this.connect(); }, retryDelay(0, failure.quota, this.random));
+      return;
+    }
     const canRetry = !this.diagnostic && !failure.invalidKey && (this.mode === 'key' || this.handle) &&
       (failure.transient || goAway) && this.attempt < 4;
     if (!canRetry) {

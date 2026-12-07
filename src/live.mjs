@@ -116,7 +116,8 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false, detail = reas
 
 function startCapture(current, resumed) {
   current.ready = true;
-  connectionDetail();
+  connectionDetail(current.fallbackModel
+    ? 'Modelo ativo: ' + current.fallbackModel + ' · voz Charon.' : '');
   if (!current.processor) {
     $('settings').open = false;
     $('dialog').textContent = '';
@@ -149,6 +150,7 @@ function startCapture(current, resumed) {
   log(resumed ? '[LIVE] Sessão retomada com o contexto do servidor.' :
     current.reconnecting ? '[LIVE] Nova sessão confirmada. O contexto anterior permanece apenas na interface.' :
     '[LIVE] Setup confirmado pelo Gemini.');
+  log('[LIVE] Modelo ativo: ' + current.transport.model + '.');
   current.reconnecting = false;
   refreshState();
   refreshDevicePanel();
@@ -322,7 +324,13 @@ $('start').onclick = async () => {
       resumeSafe: () => !current.processing && !current.agent.busy && !current.playback.sources.size,
       onReady: resumed => startCapture(current, resumed),
       onMessage: (message, socket) => receive(current, message, socket),
-      onRetry: () => reconnect(current),
+      onRetry: fallbackModel => {
+        reconnect(current);
+        if (fallbackModel) {
+          current.fallbackModel = fallbackModel;
+          connectionDetail('Tentando conectar ao modelo ' + fallbackModel + ' · voz Charon.');
+        }
+      },
       onStop: failure => {
         if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000, rejectionMessage(failure, mode));
       }

@@ -172,3 +172,44 @@ test('withholds idle PCM and flushes speech with one end marker per pause', () =
   quiet('after reconnect');
   assert.equal(sent.at(-1), 'next');
 });
+
+test('uses a fresh 3.8 Live session after explicit model denial, preserving Charon', async t => {
+  const { sockets, transport, logs } = fixture(t);
+  transport.start();
+  await tick();
+  const first = sockets[0];
+  first.open();
+  first.receive({ setupComplete: {} });
+  first.receive({ sessionResumptionUpdate: { resumable: true, newHandle: 'private-context' } });
+  await tick();
+  first.finish(1008, 'Model gemini-4-live is not found for API version v1beta');
+  assert.equal(transport.model, 'gemini-3.8-live');
+  assert.match(logs.join('\n'), /gemini-4-live → gemini-3.8-live/);
+  assert.equal(sockets.length, 1);
+  await delay(1050);
+  const second = sockets[1];
+  second.open();
+  assert.equal(second.frames[0].setup.model, 'models/gemini-3.8-live');
+  assert.deepEqual(second.frames[0].setup.sessionResumption, {});
+  assert.equal(second.frames[0].setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Charon');
+  second.finish(1008, 'Model gemini-3.8-live is not found for API version v1beta');
+  assert.equal(transport.running, false);
+});
+
+test('falls back on confirmed quota only for regular key sessions on the default model', t => {
+  const quota = liveFailure({ code: 429 });
+  const ordinary = fixture(t);
+  ordinary.transport.fail(quota);
+  assert.equal(ordinary.transport.model, 'gemini-3.8-live');
+  for (const options of [{ mode: 'token' }, { diagnostic: true }, { model: 'gemini-custom-live' }]) {
+    const { transport } = fixture(t, options);
+    transport.fail(quota);
+    assert.equal(transport.model, options.model ?? 'gemini-4-live');
+  }
+  for (const error of [{ code: 1006 }, { code: 503 }, { code: 1008, reason: 'Project permission denied' },
+    { code: 1007, reason: 'API key not valid' }]) {
+    const { transport } = fixture(t);
+    transport.fail(liveFailure(error));
+    assert.equal(transport.model, 'gemini-4-live');
+  }
+});

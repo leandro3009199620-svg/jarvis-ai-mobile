@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.9 · Universal iOS Controller
+# JARVIS Mobile 1.9.1 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -43,6 +43,8 @@ O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do
 | Falha de handshake sem detalhes | O Safari pode expor só um erro de transporte e o fechamento `1006`. Nesse caso, o JARVIS informa os dados disponíveis. |
 
 As reconexões Live usam até quatro tentativas consecutivas com atraso exponencial e pequena variação. A mesma instância da PWA aguarda o fechamento do socket anterior antes de abrir outro. Quando o Gemini disponibiliza um handle válido, o JARVIS tenta retomar a sessão. O handle fica em memória e é descartado ao encerrar. Uma chave API pode iniciar uma nova sessão se não houver handle. Uma nova sessão não tem o contexto da anterior no servidor. Solicitações pendentes são canceladas localmente e a execução de ferramentas não é reenviada pelo JARVIS. O envio de PCM para após uma pausa de aproximadamente um segundo e volta quando há voz detectada.
+
+Com uma chave API pessoal, se o Gemini confirmar limite de uso no `gemini-4-live` ou informar que o modelo está inacessível, o JARVIS tenta o `gemini-3.8-live` uma vez por conversa e registra a troca em **Atividade**. A voz Charon e as ferramentas habilitadas continuam disponíveis. A troca abre uma nova sessão de voz, então o contexto anterior fica na interface e ações pendentes precisam ser solicitadas novamente, se ainda forem necessárias. O modelo configurado é usado outra vez quando você inicia uma nova conversa. Falhas de rede continuam usando a reconexão no mesmo modelo. Chaves inválidas, tokens temporários e o botão de diagnóstico não acionam a troca. O limite associado ao projeto Google ainda pode afetar os dois modelos.
 
 O shell usa um cache versionado por endereço da PWA. Se **Atualizar JARVIS** aparecer, toque nele para ativar a atualização e recarregar sem apagar a memória local. Anote o código e a descrição em **Atividade** ao investigar falhas. Credenciais e handles são ocultados nos diagnósticos.
 

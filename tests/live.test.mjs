@@ -49,6 +49,16 @@ test('distinguishes confirmed limits, server failures and policy closes', () => 
   assert.deepEqual([0, 1, 2, 3].map(i => retryDelay(i, true, () => 0)), [5000, 10000, 20000, 30000]);
 });
 
+test('recognizes the provider key rejection without assuming every 1007 is authentication or quota', () => {
+  const reason = 'API key not valid. Please pass a valid API key. hidden-key';
+  const rejected = liveFailure({ code: 1007, reason }, ['hidden-key']);
+  assert.equal(rejected.invalidKey, true);
+  assert.equal(rejected.quota, false);
+  assert.equal(rejected.transient, false);
+  assert.match(rejected.label, /^WS 1007 .*\[oculto\]/);
+  assert.equal(liveFailure({ code: 1007 }).invalidKey, false);
+});
+
 test('uses the standard and constrained Live endpoints and retains Charon on model changes', () => {
   const standard = new URL(liveURL('a+b', 'key'));
   const constrained = new URL(liveURL('auth_tokens/a+b', 'token'));

@@ -1,4 +1,4 @@
-# JARVIS Mobile 1.8.1 · Universal iOS Controller
+# JARVIS Mobile 1.9 · Universal iOS Controller
 
 PWA estática para iPhone com Gemini Live, voz Charon em português brasileiro, conversa por voz e texto, transcrições e núcleo holográfico reativo. Inclui ferramentas autorizadas de Atalhos e n8n/API HTTPS, terminal de atividades e memória local. A versão 1.2 acrescenta uma biblioteca de comandos para um único Atalho.
 
@@ -28,14 +28,6 @@ Em **Conexão da IA**, marque **Pesquisar na web durante a conversa** antes de i
 
 O Google processa as pesquisas e pode cobrar pelo uso conforme as condições do projeto. O JARVIS mantém as referências e as respostas identificadas como pesquisas na conversa atual, fora da memória exportável. [Pesquisa no Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools#google-search) · [Condições do provedor](https://ai.google.dev/gemini-api/docs/terms#grounding-with-google-search)
 
-## Usar DeepSeek quando o Gemini estiver indisponível
-
-1. Em **Ajustes → Conexão da IA → Provedor**, escolha **DeepSeek · voz do aparelho e ferramentas**.
-2. Cole sua chave da plataforma DeepSeek no campo **Chave API DeepSeek**, escolha **DeepSeek V4 Flash** ou **DeepSeek V4 Pro** e toque em **Testar conexão DeepSeek** se quiser verificar a chave, o modelo e o acesso. O teste faz uma chamada curta de chat que pode consumir saldo.
-3. Toque em **Iniciar conversa**. Escreva em **Conversa** ou use **Falar com DeepSeek**. Use **Ouvir resposta** para reproduzir a última resposta. O JARVIS mantém as últimas seis trocas desta sessão para dar contexto. Para voltar à voz, selecione **Gemini Live · voz e ferramentas**.
-
-A troca é manual. O DeepSeek recebe as mensagens e os resultados autorizados desta sessão. A chave fica em memória até encerrar, trocar de provedor ou sair da tela. O ditado e a voz em português brasileiro dependem dos recursos do Safari e do iOS. Se o ditado da página estiver indisponível, use o microfone do teclado e toque em **Enviar**. Charon continua disponível no Gemini Live. O DeepSeek usa o mesmo mecanismo de confirmação, registro e permissões para ferramentas habilitadas, incluindo os Atalhos, câmera e webhooks. As ferramentas de pesquisa e leitura vinculadas ao Gemini continuam no Gemini. Limites e saldo são gerenciados pela plataforma DeepSeek. [Documentação da API](https://api-docs.deepseek.com/) · [Plataforma DeepSeek](https://platform.deepseek.com/)
-
 ## Diagnosticar a conexão Gemini Live
 
 1. Em **Ajustes → Conexão da IA**, escolha **Gemini 4 Live** (padrão), **Gemini 3.8 Live** ou **Gemini 3.1 Flash Live Preview**. Para um identificador específico, use **Outro modelo Live**. A configuração da voz Charon é a mesma em todos.
@@ -45,6 +37,7 @@ A troca é manual. O DeepSeek recebe as mensagens e os resultados autorizados de
 | Evento | Comportamento |
 | --- | --- |
 | `429` ou `RESOURCE_EXHAUSTED` | Exibe a resposta do provedor. No Live, o intervalo inicial de reconexão é de cerca de 5 segundos. |
+| `1007` com chave inválida | O Gemini recusou a credencial. Use uma chave do Google AI Studio no modo Chave API pessoal. |
 | `1008` | Exibe a razão enviada pelo servidor. Uma rejeição de política, modelo ou configuração encerra a tentativa. Uma razão explícita de limite é tratada como tal. |
 | `1011` ou `503` | Registra a falha interna ou indisponibilidade. No Live, começa a reconexão em cerca de 1 segundo. |
 | Falha de handshake sem detalhes | O Safari pode expor só um erro de transporte e o fechamento `1006`. Nesse caso, o JARVIS informa os dados disponíveis. |

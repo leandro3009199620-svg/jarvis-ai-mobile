@@ -1,8 +1,8 @@
 const scopeCache = 'jarvis-live:' + self.registration.scope + ':';
-const CACHE = scopeCache + 'v1.8.1';
+const CACHE = scopeCache + 'v1.9';
 const FILES = [
   './index.html', './manifest.json', './icon.png',
-  './src/interface.css', './src/workspace.mjs', './src/research-workspace.mjs', './src/live.mjs', './src/deepseek.mjs', './src/live-transport.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',
+  './src/interface.css', './src/workspace.mjs', './src/research-workspace.mjs', './src/live.mjs', './src/live-transport.mjs', './src/protocol.mjs', './src/credentials.mjs', './src/page-reader.mjs', './src/grounding.mjs', './src/camera.mjs', './src/device.mjs', './src/audio.mjs', './src/orb.mjs',
   './src/controller.mjs', './src/controller-panel.mjs', './src/agent.mjs', './src/memory.mjs', './src/panels.mjs'
 ];
 const urls = new Set(FILES.map(file => new URL(file, self.registration.scope).href));

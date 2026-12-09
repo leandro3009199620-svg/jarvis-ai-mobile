@@ -1,3 +1,4 @@
+import { brokerSettings, brokerToken } from './broker.mjs';
 import { initResearchWorkspace, showResearch } from './research-workspace.mjs';
 import { pageFromMessage, pageReaderTool, pageStatus } from './page-reader.mjs';
 import { initWorkspace, revealWindow } from './workspace.mjs';
@@ -90,6 +91,7 @@ function stop(reason = '[CORE] Sessão encerrada', failed = false, detail = reas
   session = undefined;
   endActions();
   if (current) {
+    current.request?.abort();
     current.transport?.stop();
     current.playback?.clear();
     if (current.processor) {
@@ -261,7 +263,8 @@ $('start').onclick = async () => {
     openConnectionSettings();
     return;
   }
-  if ((!credential && !(mode === 'key' && credentials.hasSavedKey)) || !validModel) {
+  const stored = mode === 'key' ? credentials.hasSavedKey : mode === 'broker' && credentials.hasSavedBroker;
+  if ((!credential && !stored) || !validModel) {
     const message = validModel ? 'Informe sua credencial Gemini em Ajustes.' : 'Selecione um modelo Gemini Live válido.';
     connectionDetail(message, true);
     state('ERROR');
@@ -278,11 +281,12 @@ $('start').onclick = async () => {
   }
   const { functions, revisions } = toolSnapshot({ canReadPages: mode === 'key' });
   const current = {
-    credential, model, revisions, webSearch, agent: sessionAgent(log, refreshState, () => mode === 'key' ? current.credential : '', (result, kind) => {
+    credential: mode === 'broker' ? '' : credential, model, revisions, webSearch, agent: sessionAgent(log, refreshState, () => mode === 'key' ? current.credential : '', (result, kind) => {
       if (session === current) displayPage(current, result, kind === 'web_research');
     }), inputText: '', outputText: '',
     level: 0, processing: false, ready: false
   };
+  if (mode === 'broker') current.request = new AbortController();
   session = current;
   connectionDetail();
   $('start').disabled = true;
@@ -294,7 +298,16 @@ $('start').onclick = async () => {
     current.playback = new Playback(current.context, refreshState);
     await current.context.resume();
     if (session !== current) return;
-    if (!current.credential) {
+    let server;
+    if (mode === 'broker') {
+      server = credential ? brokerSettings($('broker-url').value.trim(), credential) : await credentials.loadBroker();
+      if (session !== current) return;
+      if (!server) {
+        stop('[CORE] Informe o endereço HTTPS /live-token e o código do seu servidor.', true);
+        openConnectionSettings();
+        return;
+      }
+    } else if (!current.credential) {
       const saved = await credentials.loadKey();
       if (session !== current) return;
       if (!saved) {
@@ -320,7 +333,12 @@ $('start').onclick = async () => {
     current.stream = stream;
     log('[INPUT] Microfone autorizado');
     current.transport = new LiveTransport({
-      slot: socketSlot, getCredential: () => current.credential, model, mode, functions, webSearch, log,
+      slot: socketSlot, getCredential: () => current.credential, model,
+      mode: mode === 'broker' ? 'token' : mode, functions, webSearch, log,
+      issueCredential: server && (async () => {
+        current.credential = await brokerToken(server, current.request.signal);
+        if (session === current) log('[LIVE] Token temporário emitido pelo servidor.');
+      }),
       resumeSafe: () => !current.processing && !current.agent.busy && !current.playback.sources.size,
       onReady: resumed => startCapture(current, resumed),
       onMessage: (message, socket) => receive(current, message, socket),
@@ -332,7 +350,7 @@ $('start').onclick = async () => {
         }
       },
       onStop: failure => {
-        if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000, rejectionMessage(failure, mode));
+        if (session === current) stop('[LIVE] Sessão encerrada · ' + failure.label, failure.code !== 1000, rejectionMessage(failure, mode === 'broker' ? 'token' : mode));
       }
     });
     current.transport.start();
@@ -344,6 +362,7 @@ $('start').onclick = async () => {
 
 function endDiagnostic(message) {
   if (!diagnostic) return;
+  diagnostic.request?.abort();
   diagnostic.transport?.stop();
   diagnostic.key = '';
   diagnostic = undefined;
@@ -354,7 +373,8 @@ function endDiagnostic(message) {
 
 $('live-diagnose').onclick = async () => {
   if (session || diagnostic) return;
-  if ($('credential-mode').value === 'token') {
+  const mode = $('credential-mode').value;
+  if (mode === 'token') {
     $('diagnostic-status').textContent = 'Use Chave API pessoal no diagnóstico. Um teste poderia consumir o token Live.';
     return;
   }
@@ -366,20 +386,31 @@ $('live-diagnose').onclick = async () => {
   const probe = diagnostic = { key: $('key').value.trim() };
   $('start').disabled = $('live-diagnose').disabled = true;
   $('diagnostic-status').textContent = 'Verificando o setup do Gemini para ' + model + '…';
-  if (!probe.key) probe.key = await credentials.loadKey();
+  if (mode === 'broker') {
+    probe.request = new AbortController();
+    const server = probe.key ? brokerSettings($('broker-url').value.trim(), probe.key) : await credentials.loadBroker();
+    if (diagnostic !== probe) return;
+    if (!server) { endDiagnostic('Informe o endereço HTTPS /live-token e o código do seu servidor.'); return; }
+    try {
+      probe.key = await brokerToken(server, probe.request.signal);
+    } catch (error) {
+      if (diagnostic === probe) endDiagnostic(error.message);
+      return;
+    }
+  } else if (!probe.key) probe.key = await credentials.loadKey();
   if (diagnostic !== probe) return;
   if (!probe.key) {
     endDiagnostic('Informe uma chave API Gemini.');
     return;
   }
-  const error = geminiCredentialError(probe.key);
+  const error = geminiCredentialError(probe.key, mode);
   if (error) {
     endDiagnostic(error);
     return;
   }
-  const { functions } = toolSnapshot({ canReadPages: true });
+  const { functions } = toolSnapshot({ canReadPages: mode === 'key' });
   probe.transport = new LiveTransport({
-    slot: socketSlot, getCredential: () => probe.key, model, mode: 'key', functions,
+    slot: socketSlot, getCredential: () => probe.key, model, mode: mode === 'broker' ? 'token' : 'key', functions,
     webSearch: $('web-search').checked, log, diagnostic: true,
     onReady: () => {
       connectionDetail();
@@ -387,7 +418,7 @@ $('live-diagnose').onclick = async () => {
       endDiagnostic('Setup confirmado para ' + model + ' com Charon. Nenhum áudio foi enviado.');
     },
     onMessage: () => {},
-    onStop: failure => endDiagnostic(rejectionMessage(failure))
+    onStop: failure => endDiagnostic(rejectionMessage(failure, mode === 'broker' ? 'token' : mode))
   });
   probe.transport.start();
 };

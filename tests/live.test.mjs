@@ -65,7 +65,7 @@ test('uses the standard and constrained Live endpoints and retains Charon on mod
   assert.equal(standard.protocol, 'wss:');
   assert.equal(standard.hostname, 'generativelanguage.googleapis.com');
   assert.match(standard.pathname, /\.v1beta\.GenerativeService\.BidiGenerateContent$/);
-  assert.match(constrained.pathname, /\.v1beta\.GenerativeService\.BidiGenerateContentConstrained$/);
+  assert.match(constrained.pathname, /\.v1alpha\.GenerativeService\.BidiGenerateContentConstrained$/);
   assert.equal(standard.searchParams.get('key'), 'a+b');
   assert.equal(constrained.searchParams.get('access_token'), 'auth_tokens/a+b');
   const declarations = [{ name: 'demo', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' } } } }];

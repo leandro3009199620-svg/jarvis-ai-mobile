@@ -92,6 +92,14 @@ try {
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.framesSent = [];
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (url, options) => {
+      if (url !== 'https://issuer.example.com/live-token') return originalFetch(url, options);
+      if (options.headers.Authorization !== 'Bearer private-test-access-code-with-32-characters') {
+        return Promise.resolve(Response.json({ error: 'invalid_access_code' }, { status: 401 }));
+      }
+      return Promise.resolve(Response.json({ token: 'auth_tokens/mock-temporary-token' }));
+    };
     window.WebSocket = class {
       static OPEN = 1;
       readyState = 1;
@@ -467,6 +475,34 @@ try {
   await until(() => evaluate("!window.beforeJarvisUpdate && document.querySelector('#logs')?.textContent.includes('Interface carregada')").catch(() => false));
   await until(() => evaluate("!document.querySelector('#credential-forget').disabled"));
   assert.equal(await evaluate("document.querySelector('#key').placeholder"), 'Chave salva neste aparelho');
+
+  await evaluate(`
+    (() => {
+      const mode = document.querySelector('#credential-mode');
+      mode.value = 'broker';
+      mode.dispatchEvent(new Event('change'));
+      document.querySelector('#broker-url').value = 'https://issuer.example.com/live-token';
+      document.querySelector('#key').value = 'private-test-access-code-with-32-characters';
+      document.querySelector('#credential-save').click();
+    })()
+  `);
+  await until(() => evaluate("document.querySelector('#credential-status').textContent.includes('Acesso salvo')"));
+  await evaluate("document.querySelector('#live-diagnose').click()");
+  await until(() => evaluate("document.querySelector('#diagnostic-status').textContent.includes('Setup confirmado')"));
+  assert.equal(await evaluate("new URL(socketURL).searchParams.get('access_token')"), 'auth_tokens/mock-temporary-token');
+  assert.match(await evaluate('socketURL'), /v1alpha.*BidiGenerateContentConstrained/);
+  await evaluate("document.querySelector('#start').click()");
+  await until(() => evaluate("document.querySelector('#status').textContent === 'ESCUTANDO'"));
+  assert.equal(await evaluate("document.querySelector('#logs').textContent.includes('private-test-access-code')"), false);
+  await evaluate("document.querySelector('#stop').click(); document.querySelector('#credential-forget').click()");
+  await until(() => evaluate("document.querySelector('#credential-status').textContent.includes('Acesso apagado')"));
+  await evaluate(`
+    (() => {
+      const mode = document.querySelector('#credential-mode');
+      mode.value = 'key';
+      mode.dispatchEvent(new Event('change'));
+    })()
+  `);
 
   await cdp('Network.enable');
   await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });

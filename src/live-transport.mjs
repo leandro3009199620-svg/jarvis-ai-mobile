@@ -69,9 +69,9 @@ export class SocketSlot {
 }
 
 export class LiveTransport {
-  constructor({ slot, getCredential, mode, model, functions, webSearch, log, onReady, onMessage,
+  constructor({ slot, getCredential, issueCredential, mode, model, functions, webSearch, log, onReady, onMessage,
     onRetry, onStop, resumeSafe = () => true, diagnostic = false, handshakeMs = 25000, random }) {
-    Object.assign(this, { slot, getCredential, mode, model, functions, webSearch, log, onReady, onMessage,
+    Object.assign(this, { slot, getCredential, issueCredential, mode, model, functions, webSearch, log, onReady, onMessage,
       onRetry, onStop, resumeSafe, diagnostic, handshakeMs, random });
     this.running = false;
     this.attempt = 0;
@@ -121,6 +121,8 @@ export class LiveTransport {
   async connect() {
     let socket;
     try {
+      if (this.issueCredential && !this.handle) await this.issueCredential();
+      if (!this.running) return;
       socket = await this.slot.open(liveURL(this.getCredential(), this.mode), () => this.running);
     } catch (error) {
       if (this.running) this.fail(liveFailure({ source: 'CLIENTE', reason: error.message }, [this.getCredential()]));
@@ -204,7 +206,7 @@ export class LiveTransport {
   }
 
   fail(failure, goAway = false) {
-    if (!this.diagnostic && this.mode === 'key' && this.model === 'gemini-4-live' &&
+    if (!this.diagnostic && (this.mode === 'key' || this.issueCredential) && this.model === 'gemini-4-live' &&
         !failure.invalidKey && (failure.quota || failure.modelAccessDenied)) {
       const previous = this.model;
       this.model = 'gemini-3.8-live';
@@ -216,7 +218,7 @@ export class LiveTransport {
       this.retry = setTimeout(() => { if (this.running) void this.connect(); }, retryDelay(0, failure.quota, this.random));
       return;
     }
-    const canRetry = !this.diagnostic && !failure.invalidKey && (this.mode === 'key' || this.handle) &&
+    const canRetry = !this.diagnostic && !failure.invalidKey && (this.mode === 'key' || this.issueCredential || this.handle) &&
       (failure.transient || goAway) && this.attempt < 4;
     if (!canRetry) {
       this.stop();
